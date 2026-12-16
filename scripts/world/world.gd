@@ -1,0 +1,302 @@
+extends Node2D
+## Monta o bairro a partir de assets/world/layout.json (gerado por
+## tools/gen_assets.py): chao, mar, predios, props, luzes, carro, camera e UI.
+
+const CarScene := preload("res://scenes/car.tscn")
+const HudScript := preload("res://scripts/ui/hud.gd")
+const TitleScript := preload("res://scripts/ui/title_screen.gd")
+const PauseScript := preload("res://scripts/ui/pause_menu.gd")
+const CameraScript := preload("res://scripts/world/follow_camera.gd")
+const SkidScript := preload("res://scripts/world/skid_marks.gd")
+const BuildingScript := preload("res://scripts/world/building.gd")
+const PushableScript := preload("res://scripts/world/pushable.gd")
+
+var layout: Dictionary
+var car: Car
+var camera: Camera2D
+var hud: CanvasLayer
+var entities: Node2D
+var _ground_img: Image
+var _canopy: Sprite2D
+var _canopy_rect := Rect2()
+var _spawn_pos := Vector2.ZERO
+var _spawn_rot := 0.0
+var _lamp_glows: Array[Sprite2D] = []
+var _time := 0.0
+
+
+func _ready() -> void:
+	layout = JSON.parse_string(FileAccess.get_file_as_string("res://assets/world/layout.json"))
+	_build_ground()
+	entities = Node2D.new()
+	entities.name = "Entities"
+	entities.y_sort_enabled = true
+	add_child(entities)
+	_build_car()
+	_build_buildings()
+	_build_props()
+	_build_walls()
+	_build_camera()
+	_build_ui()
+
+
+# ------------------------------------------------------------------ chao
+func _build_ground() -> void:
+	var tex: Texture2D = load("res://assets/world/ground.png")
+	var surf_tex: Texture2D = load("res://assets/world/surface.png")
+	_ground_img = surf_tex.get_image()
+	var g := Sprite2D.new()
+	g.name = "Ground"
+	g.texture = tex
+	g.centered = false
+	g.z_index = -10
+	add_child(g)
+
+	var w: Array = layout["world"]
+	var sea_y: float = layout["sea_y"]
+	var sea := ColorRect.new()
+	sea.name = "Sea"
+	sea.position = Vector2(0, sea_y)
+	sea.size = Vector2(w[0], w[1] - sea_y)
+	sea.z_index = -9
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/sea.gdshader")
+	mat.set_shader_parameter("size", sea.size)
+	sea.material = mat
+	add_child(sea)
+
+	var skids := Node2D.new()
+	skids.name = "SkidMarks"
+	skids.set_script(SkidScript)
+	skids.z_index = -8
+	add_child(skids)
+
+
+const SURFACE_IDS: Array[StringName] = [&"asfalto", &"calcada", &"terra", &"grama", &"areia"]
+
+
+## Tipo de piso embaixo de um ponto (mapa de piso gerado junto com o chao).
+func surface_at(p: Vector2) -> StringName:
+	var x := clampi(int(p.x), 0, _ground_img.get_width() - 1)
+	var y := clampi(int(p.y), 0, _ground_img.get_height() - 1)
+	var id := clampi(int(round(_ground_img.get_pixel(x, y).r * 255.0 / 50.0)), 0, 4)
+	return SURFACE_IDS[id]
+
+
+# ------------------------------------------------------------------ carro
+func _build_car() -> void:
+	car = CarScene.instantiate()
+	var sp: Dictionary = layout["spawn"]
+	_spawn_pos = Vector2(sp["x"], sp["y"])
+	_spawn_rot = sp["rot"]
+	car.position = _spawn_pos
+	car.rotation = _spawn_rot
+	car.surface_query = surface_at
+	car.controls_enabled = false
+	entities.add_child(car)
+	$SkidMarks.car = car
+
+
+func reset_car() -> void:
+	car.reset_to(_spawn_pos, _spawn_rot)
+	camera.snap_to_target()
+
+
+# ------------------------------------------------------------------ predios
+func _build_buildings() -> void:
+	var atlas: Texture2D = load("res://assets/world/buildings.png")
+	for b in layout["buildings"]:
+		var node := Node2D.new()
+		node.set_script(BuildingScript)
+		entities.add_child(node)
+		node.setup(atlas, b)
+		node.target = car
+	if layout.has("canopy"):
+		var c: Dictionary = layout["canopy"]
+		_canopy = Sprite2D.new()
+		_canopy.texture = load("res://assets/world/canopy.png")
+		_canopy.centered = false
+		_canopy.position = Vector2(c["x"], c["y"] - c["h"])
+		_canopy.z_index = 3
+		add_child(_canopy)
+		_canopy_rect = Rect2(c["x"], c["y"] - c["h"], c["w"], c["d"] + c["h"])
+		for corner in [Vector2(6, 6), Vector2(c["w"] - 6, 6), Vector2(6, c["d"] - 6), Vector2(c["w"] - 6, c["d"] - 6)]:
+			var pillar_pos: Vector2 = Vector2(c["x"], c["y"]) + corner
+			_add_static_circle(pillar_pos, 3.0)
+			var pillar := ColorRect.new()
+			pillar.color = Color("f7f0e0")
+			pillar.size = Vector2(3, c["h"])
+			pillar.position = Vector2(-1, -c["h"])
+			var holder := Node2D.new()
+			holder.position = pillar_pos
+			holder.add_child(pillar)
+			entities.add_child(holder)
+
+
+# ------------------------------------------------------------------ props
+func _build_props() -> void:
+	var tex := {}
+	for n in ["palm", "tree", "lamp", "cone", "cone_fallen", "bin", "orelhao", "bench", "goal", "tires", "pump"]:
+		tex[n] = load("res://assets/props/%s.png" % n)
+	var add_mat := CanvasItemMaterial.new()
+	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	var glow_tex: Texture2D = load("res://assets/fx/lamp_glow.png")
+	var static_r := {"palm": 2.5, "tree": 3.0, "lamp": 1.5, "orelhao": 2.0, "bench": 3.0, "tires": 5.0, "pump": 3.0}
+	for p in layout["props"]:
+		var t: String = p["type"]
+		var pos := Vector2(p["x"], p["y"])
+		if t == "cone" or t == "bin":
+			var body := RigidBody2D.new()
+			body.set_script(PushableScript)
+			body.position = pos
+			entities.add_child(body)
+			if t == "cone":
+				body.setup(tex["cone"], tex["cone_fallen"], 2.5, 1.0)
+			else:
+				body.setup(tex["bin"], null, 3.0, 2.5)
+			continue
+		var s := Sprite2D.new()
+		s.texture = tex[t]
+		s.position = pos
+		s.centered = false
+		var tw: float = s.texture.get_width()
+		var th: float = s.texture.get_height()
+		s.offset = Vector2(-tw / 2.0, -th)
+		if t == "goal":
+			s.offset = Vector2(-tw / 2.0, -th / 2.0)
+		entities.add_child(s)
+		if static_r.has(t):
+			_add_static_circle(pos, static_r[t])
+		if t == "lamp":
+			var g := Sprite2D.new()
+			g.texture = glow_tex
+			g.material = add_mat
+			g.position = pos + Vector2(5, -28)
+			g.scale = Vector2(0.6, 0.6)
+			g.modulate = Color(1.0, 0.8, 0.6)
+			g.z_index = 4
+			add_child(g)
+			_lamp_glows.append(g)
+			var pool := Sprite2D.new()
+			pool.texture = glow_tex
+			pool.position = pos + Vector2(6, -2)
+			pool.scale = Vector2(1.5, 0.75)
+			pool.modulate = Color(1.0, 0.75, 0.45, 0.55)
+			pool.z_index = -7
+			add_child(pool)
+
+
+func _add_static_circle(pos: Vector2, r: float) -> void:
+	var body := StaticBody2D.new()
+	body.position = pos
+	var s := CollisionShape2D.new()
+	var c := CircleShape2D.new()
+	c.radius = r
+	s.shape = c
+	body.add_child(s)
+	add_child(body)
+
+
+func _build_walls() -> void:
+	var b: Array = layout["bounds"]
+	var rect := Rect2(b[0], b[1], b[2] - b[0], b[3] - b[1])
+	var body := StaticBody2D.new()
+	body.name = "Bounds"
+	var corners := [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]
+	for i in 4:
+		var s := CollisionShape2D.new()
+		var seg := SegmentShape2D.new()
+		seg.a = corners[i]
+		seg.b = corners[(i + 1) % 4]
+		s.shape = seg
+		body.add_child(s)
+	add_child(body)
+	# beira-mar e laterais da orla (a orla vai de ponta a ponta do mapa)
+	var w: Array = layout["world"]
+	var extra := StaticBody2D.new()
+	for seg_pts in [[Vector2(0, b[3]), Vector2(w[0], b[3])], [Vector2(4, 1560), Vector2(4, b[3])],
+			[Vector2(w[0] - 4, 1560), Vector2(w[0] - 4, b[3])]]:
+		var s := CollisionShape2D.new()
+		var seg := SegmentShape2D.new()
+		seg.a = seg_pts[0]
+		seg.b = seg_pts[1]
+		s.shape = seg
+		extra.add_child(s)
+	add_child(extra)
+	for wall in layout["walls"]:
+		if wall.has("circle"):
+			var c: Array = wall["circle"]
+			_add_static_circle(Vector2(c[0], c[1]), c[2])
+
+
+# ------------------------------------------------------------------ camera e UI
+func _build_camera() -> void:
+	camera = Camera2D.new()
+	camera.set_script(CameraScript)
+	add_child(camera)
+	camera.target = car
+	var w: Array = layout["world"]
+	camera.limit_left = 0
+	camera.limit_top = 0
+	camera.limit_right = int(w[0])
+	camera.limit_bottom = int(w[1])
+	camera.make_current()
+	camera.snap_to_target()
+	car.crashed.connect(func(s: float) -> void: camera.shake(clampf(s / 60.0, 0.5, 4.0)))
+
+
+func _build_ui() -> void:
+	var post := CanvasLayer.new()
+	post.layer = 10
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/postfx.gdshader")
+	rect.material = mat
+	post.add_child(rect)
+	add_child(post)
+
+	hud = CanvasLayer.new()
+	hud.set_script(HudScript)
+	hud.layer = 20
+	add_child(hud)
+	hud.setup(car)
+
+	var title := CanvasLayer.new()
+	title.set_script(TitleScript)
+	title.layer = 30
+	add_child(title)
+	title.started.connect(_on_start)
+
+	var pause := CanvasLayer.new()
+	pause.set_script(PauseScript)
+	pause.layer = 40
+	add_child(pause)
+	pause.reset_requested.connect(reset_car)
+
+
+func _on_start() -> void:
+	car.controls_enabled = true
+	hud.show_hud()
+
+
+func _process(dt: float) -> void:
+	_time += dt
+	if _canopy:
+		var under := _canopy_rect.has_point(car.global_position)
+		_canopy.modulate.a = move_toward(_canopy.modulate.a, 0.35 if under else 1.0, dt * 4.0)
+	for i in _lamp_glows.size():
+		_lamp_glows[i].modulate.a = 0.85 + 0.15 * sin(_time * 3.0 + i * 1.7)
+	# zonas com nome (aparece no HUD ao entrar)
+	var zone := "Vila Toque"
+	for z in layout["zones"]:
+		var r: Array = z["rect"]
+		if Rect2(r[0], r[1], r[2], r[3]).has_point(car.global_position):
+			zone = z["name"]
+	hud.set_zone(zone)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if car.controls_enabled and event.is_action_pressed("resetar"):
+		reset_car()
