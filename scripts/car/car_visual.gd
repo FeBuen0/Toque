@@ -87,13 +87,22 @@ func set_look(overlays: Array, low: float, liv: Texture2D) -> void:
 	livery = liv
 
 
+## Cache das folhas de pecas visiveis: quem desenha a pre-visualizacao
+## carrega dentro do _draw, e sem uma referencia viva a textura seria
+## liberada antes de o quadro ser renderizado (aparecia um bloco branco).
+static var _ov_cache := {}
+
+
 static func load_overlays(art_id: String, names: Array) -> Array:
 	var out := []
 	for n in names:
-		var pp := "res://assets/car/%s_ov_%s_paint.png" % [art_id, n]
-		var dp := "res://assets/car/%s_ov_%s_detail.png" % [art_id, n]
-		if ResourceLoader.exists(pp):
-			out.append([load(pp), load(dp)])
+		var key := "%s/%s" % [art_id, n]
+		if not _ov_cache.has(key):
+			var pp := "res://assets/car/%s_ov_%s_paint.png" % [art_id, n]
+			var dp := "res://assets/car/%s_ov_%s_detail.png" % [art_id, n]
+			_ov_cache[key] = [load(pp), load(dp)] if ResourceLoader.exists(pp) else []
+		if not _ov_cache[key].is_empty():
+			out.append(_ov_cache[key])
 	return out
 
 

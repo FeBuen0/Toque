@@ -88,6 +88,53 @@ func _physics_process(dt: float) -> void:
 			if _once("viagem_shot", e > 1.8):
 				_shot("04_viagem")
 				world.casa.mode = 0
+				Game.money = 5000
+				world.casa.go_visual.emit()
+			var vm = world.get_node("Visual")
+			if _once("vis_paint", e > 2.2):
+				vm.tab = 0
+				vm.row = 1
+				vm.opt = 13
+			if _once("vis_paint_shot", e > 2.6):
+				_shot("04a_visual_pintura")
+				vm._apply()
+				vm.tab = 1
+				vm.opt = 3
+			if _once("vis_rims_shot", e > 3.0):
+				_shot("04b_visual_rodas")
+				vm._apply()
+				vm.tab = 2
+				vm.opt = 1
+				vm._apply()
+				vm.opt = 2
+				vm._apply()
+				vm.opt = 3
+			if _once("vis_kit_shot", e > 3.4):
+				_shot("04c_visual_kit")
+				vm.tab = 3
+				vm.row = 0
+				vm.draw_col = 5
+				vm.tool = "lapis"
+				vm.brush = 2
+				for x in range(6, 58):
+					vm._paint_at("side", Vector2i(x, 15), false, true)
+				vm.tool = "adesivo"
+				vm.draw_col = 0
+				vm.stamp = "numero"
+				vm._paint_at("side", Vector2i(30, 12), false, true)
+				vm.stamp = "estrela"
+				vm.draw_col = 2
+				vm._paint_at("top", Vector2i(30, 18), false, true)
+				vm.tool = "spray"
+				vm.draw_col = 3
+				for k in 30:
+					vm._paint_at("top", Vector2i(50 + k % 6, 10 + k / 3), false, false)
+			if _once("vis_draw_shot", e > 3.8):
+				_shot("04d_visual_desenho")
+			if _once("vis_close", e > 4.0):
+				vm._close()
+			if _once("casa2", e > 4.4):
+				_shot("04e_casa_tunada")
 				world.casa.go_role.emit()
 				_step = 10
 				_e0 = _t

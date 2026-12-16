@@ -5,7 +5,18 @@ Achar carros destruídos, consertar, tunar e correr. Começando pelo Brasil.
 
 Feito em **Godot 4.8** (renderizador Compatibility: roda em PC fraco e, mais tarde, no celular).
 
-## Etapa 4, parte 1: casa, oficina visual e correções (esta versão)
+## Etapa 4, parte 2: visual do carro (esta versão)
+
+Na casa, a lata de spray abre a tela de visual. Tudo é cosmético: não muda nada no desempenho.
+
+- **Pintura**: 24 cores (R$ 150 cada repintura). Repintar tira a ferrugem e a porta de outra cor do Brasinha velho.
+- **Rodas**: 4 desenhos (raios, estrela, sólida, colmeia) em 6 cores (R$ 300, compra uma vez e troca à vontade).
+- **Kits**: aerofólio pequeno ou asa grande, saia lateral, lábio dianteiro, rack de teto ou barra de faróis (R$ 150 a 450).
+- **Desenho livre**: telas de cima e de lado do carro. Lápis, spray (grafite), adesivos (estrela, raio, chama, coração, caveira, número, listra, xadrez), borracha e lixeira. 16 cores, 3 tamanhos. Botão esquerdo pinta, direito apaga. Só pinta onde existe lataria.
+- Peças da oficina também aparecem no carro: turbo/coletor mostram a tomada de ar, escape grande, pinças de freio, e o carro fica mais baixo com molas ou coilover.
+- O desenho é salvo junto com o jogo.
+
+## Etapa 4, parte 1: casa, oficina visual e correções
 
 - **Casa** é o menu principal: a garagem de casa, com o carro no meio. Cada objeto é um botão: o quadro de **corridas** (mural), a **oficina**, o **visual** (parte 2), o **globo** para viajar para outro país (os outros países ainda estão trancados) e a **chave** para sair dirigindo livre.
 - **Oficina visual**: cada peça é um desenho. Embaixo aparecem as opções da peça escolhida (original, melhor, melhor ainda), com setas verdes e vermelhas do que muda, o preço e o desenho da peça que falta quando há incompatibilidade. As barras mostram o antes e o depois. Escape esportivo, tomada de ar do turbo, pinças de freio vermelhas e suspensão rebaixada aparecem no carro.

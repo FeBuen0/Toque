@@ -696,6 +696,93 @@ def flags():
         fl(name, fn)
 
 
+# ------------------------------------------------------------------ visual (abas e kits)
+def car_side(d, col=hx("8a7fa0")):
+    """Silhueta lateral do hatch (64x64), frente para a direita."""
+    d.polygon([(6, 44), (6, 32), (14, 30), (22, 20), (42, 20), (50, 30), (60, 32), (60, 44)], fill=col)
+    d.polygon([(24, 22), (40, 22), (46, 30), (20, 30)], fill=hx("27406e"))
+    for x in (16, 48):
+        d.ellipse([x - 6, 38, x + 6, 50], fill=hx("231f2b"))
+        d.ellipse([x - 3, 41, x + 3, 47], fill=hx("c9ccd8"))
+
+
+def tab_icons():
+    hi = hx("ffd166")
+    im, d = canvas()  # pintura: rolo de tinta
+    shaded_rect(d, [8, 10, 48, 26], hx("ff2d86"), 4)
+    d.line([48, 18, 56, 18, 56, 34, 32, 34, 32, 44], fill=hx("c9ccd8"), width=3)
+    shaded_rect(d, [28, 44, 36, 60], hx("3d3546"), 2)
+    d.rectangle([10, 26, 18, 34], fill=hx("ff2d86"))
+    save(outline(im), "tab_pintura.png")
+    im, d = canvas()  # rodas: roda esportiva
+    d.ellipse([4, 4, 60, 60], fill=hx("231f2b"))
+    d.ellipse([12, 12, 52, 52], fill=hx("ffd166"))
+    for k in range(5):
+        a = k * 2 * math.pi / 5
+        d.polygon([(32, 32), (32 + math.cos(a - 0.2) * 19, 32 + math.sin(a - 0.2) * 19),
+                   (32 + math.cos(a + 0.2) * 19, 32 + math.sin(a + 0.2) * 19)], fill=hx("b8741a"))
+    d.ellipse([27, 27, 37, 37], fill=hx("fff6d0"))
+    save(outline(im), "tab_rodas.png")
+    im, d = canvas()  # kit: carro com aerofolio
+    car_side(d)
+    d.rectangle([2, 14, 16, 18], fill=hi)
+    d.line([8, 18, 8, 26], fill=hi, width=2)
+    save(outline(im), "tab_kit.png")
+    im, d = canvas()  # desenho: lapis + estrela
+    d.polygon([(10, 54), (14, 40), (46, 8), (56, 18), (24, 50)], fill=hx("ffd166"))
+    d.polygon([(10, 54), (14, 40), (24, 50)], fill=hx("f4ead8"))
+    d.polygon([(10, 54), (12, 48), (16, 52)], fill=hx("231c33"))
+    d.polygon([(46, 8), (56, 18), (52, 22), (42, 12)], fill=hx("ff8fab"))
+    star = [(48, 34), (51, 42), (60, 42), (53, 47), (56, 56), (48, 51), (40, 56), (43, 47), (36, 42), (45, 42)]
+    d.polygon(star, fill=hx("3a86ff"))
+    save(outline(im), "tab_desenho.png")
+    kits = {
+        "spoiler": lambda d: (d.rectangle([3, 26, 14, 29], fill=hi)),
+        "wing": lambda d: (d.rectangle([0, 10, 18, 14], fill=hi), d.line([6, 14, 6, 22], fill=hi, width=2),
+                           d.line([12, 14, 12, 22], fill=hi, width=2)),
+        "skirt": lambda d: d.rectangle([22, 44, 42, 48], fill=hi),
+        "lip": lambda d: d.polygon([(54, 44), (63, 44), (63, 47), (52, 47)], fill=hi),
+        "rack": lambda d: (d.rectangle([20, 16, 44, 18], fill=hi), d.line([24, 18, 24, 20], fill=hi),
+                           d.line([40, 18, 40, 20], fill=hi)),
+        "lights": lambda d: (d.rectangle([20, 16, 44, 18], fill=hi),
+                             [d.ellipse([22 + k * 6, 10, 27 + k * 6, 15], fill=hx("fff6d0")) for k in range(4)]),
+    }
+    for name, fn in kits.items():
+        im, d = canvas()
+        car_side(d)
+        fn(d)
+        save(outline(im), f"kit_{name}.png")
+    # ferramentas de desenho (32x32)
+    tools = {}
+    im, d = canvas(32, 32)
+    d.polygon([(4, 28), (6, 20), (22, 4), (28, 10), (12, 26)], fill=hx("ffd166"))
+    d.polygon([(4, 28), (6, 22), (10, 26)], fill=hx("231c33"))
+    tools["lapis"] = im
+    im, d = canvas(32, 32)
+    shaded_rect(d, [8, 10, 22, 30], hx("ff2d86"), 3)
+    d.rectangle([11, 4, 19, 10], fill=hx("c9ccd8"))
+    for k in range(8):
+        d.point((24 + rng.randint(0, 6), 2 + rng.randint(0, 8)), fill=hx("ff2d86"))
+    tools["spray"] = im
+    im, d = canvas(32, 32)
+    star = [(16, 2), (20, 12), (30, 12), (22, 18), (25, 29), (16, 22), (7, 29), (10, 18), (2, 12), (12, 12)]
+    d.polygon(star, fill=hx("3a86ff"))
+    tools["adesivo"] = im
+    im, d = canvas(32, 32)
+    d.polygon([(4, 20), (16, 8), (28, 20), (20, 28), (12, 28)], fill=hx("ff8fab"))
+    d.polygon([(4, 20), (10, 14), (18, 22), (12, 28)], fill=hx("fff3e0"))
+    tools["borracha"] = im
+    im, d = canvas(32, 32)
+    d.rectangle([8, 10, 24, 30], fill=hx("8a8292"))
+    d.rectangle([5, 6, 27, 10], fill=hx("8a8292"))
+    d.rectangle([13, 2, 19, 6], fill=hx("8a8292"))
+    for x in (12, 16, 20):
+        d.line([x, 13, x, 27], fill=hx("4a4552"))
+    tools["lixo"] = im
+    for k, v in tools.items():
+        save(outline(v), f"tool_{k}.png")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for pid, fn in PART_ART.items():
@@ -706,6 +793,7 @@ def main():
     hub_icons()
     casa_bg()
     flags()
+    tab_icons()
     print("ui: %d pecas, casa, icones e bandeiras" % len(PART_ART))
 
 

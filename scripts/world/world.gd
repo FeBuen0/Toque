@@ -21,6 +21,7 @@ const RaceScript := preload("res://scripts/race/race.gd")
 const KnockableScript := preload("res://scripts/world/knockable.gd")
 const GarageScript := preload("res://scripts/garage/garage_menu.gd")
 const CasaScript := preload("res://scripts/home/casa.gd")
+const VisualScript := preload("res://scripts/garage/visual_menu.gd")
 
 var layout: Dictionary
 var car: Car
@@ -383,6 +384,12 @@ func _build_garage() -> void:
 	garage_menu.layer = 35
 	add_child(garage_menu)
 	garage_menu.closed.connect(_on_garage_closed)
+	var visual := CanvasLayer.new()
+	visual.set_script(VisualScript)
+	visual.name = "Visual"
+	visual.layer = 35
+	add_child(visual)
+	visual.closed.connect(_on_garage_closed)
 	casa = CanvasLayer.new()
 	casa.set_script(CasaScript)
 	casa.layer = 34
