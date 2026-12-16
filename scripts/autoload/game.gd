@@ -28,6 +28,13 @@ var installed := {}          ## slot -> id da peca (Parts.CATALOG); "" = origina
 var owned: Array = []        ## pecas compradas (instaladas ou guardadas)
 var condition := {"motor": 1.0, "cambio": 1.0, "suspensao": 1.0, "pneus": 1.0, "freios": 1.0, "lataria": 1.0}
 var paint_color := Color(0, 0, 0, 0)  ## alpha 0 = cor original
+## Visual (Etapa 4): rodas ("" = original), kits instalados, cosmeticos comprados.
+var rims := ""
+var kits: Array = []
+var cosmetics_owned: Array = []
+var livery: Livery
+## Pais onde o jogador esta (Etapa 4: so Brasil tem corridas).
+var country := "brasil"
 var save_enabled := true
 
 
@@ -118,6 +125,53 @@ func apply_to_car(car: Car) -> void:
 	car.take_damage = true
 
 
+## Pecas que aparecem no carro do jogador (desempenho + visual).
+func player_overlays() -> Array:
+	var out := []
+	if paint_color.a <= 0.0:
+		out.append("velho")  # porta de outra cor e ferrugem ate pintar
+	if installed.get("turbo", "") != "" or installed.get("admissao", "") == "coletor_admissao":
+		out.append("scoop")
+	if installed.get("escape", "") != "":
+		out.append("exhaust_big")
+	if installed.get("freios", "") == "freio_grande":
+		out.append("calipers")
+	if rims != "":
+		out.append(rims)
+	for k in kits:
+		out.append(k)
+	return out
+
+
+## Suspensao rebaixa o carro (pixels da arte).
+func player_lower() -> float:
+	match installed.get("suspensao", ""):
+		"molas_esportivas":
+			return 1.0
+		"coilover":
+			return 2.0
+	return 0.0
+
+
+func livery_texture() -> Texture2D:
+	if livery == null:
+		var id := PLAYER_BASE.art_id
+		var p: Image = (load("res://assets/car/%s_paint.png" % id) as Texture2D).get_image()
+		var d: Image = (load("res://assets/car/%s_detail.png" % id) as Texture2D).get_image()
+		livery = Livery.new(p, d)
+		if save_enabled and FileAccess.file_exists("user://livery_top.png"):
+			var t := Image.load_from_file("user://livery_top.png")
+			var sd := Image.load_from_file("user://livery_side.png")
+			if t and t.get_size() == livery.top.get_size():
+				t.convert(Image.FORMAT_RGBA8)
+				livery.top = t
+			if sd and sd.get_size() == livery.side.get_size():
+				sd.convert(Image.FORMAT_RGBA8)
+				livery.side = sd
+		livery.rebuild()
+	return livery.texture
+
+
 ## O Brasinha conserta de graca (decisao do Fe). Outros carros pagam.
 func repair_cost() -> int:
 	if PLAYER_BASE.resource_path.ends_with("brasinha.tres"):
@@ -137,10 +191,14 @@ func save_game() -> void:
 	if not save_enabled:
 		return
 	var data := {
-		"version": 1, "money": money, "best_drift": best_drift,
+		"version": 2, "money": money, "best_drift": best_drift,
 		"installed": installed, "owned": owned, "condition": condition,
 		"paint": paint_color.to_html() if paint_color.a > 0.0 else "",
+		"rims": rims, "kits": kits, "cosmetics_owned": cosmetics_owned, "country": country,
 	}
+	if livery:
+		livery.top.save_png("user://livery_top.png")
+		livery.side.save_png("user://livery_side.png")
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data, "\t"))
@@ -163,6 +221,10 @@ func load_game() -> void:
 	var pc: String = data.get("paint", "")
 	if pc != "":
 		paint_color = Color.html(pc)
+	rims = str(data.get("rims", ""))
+	kits = data.get("kits", [])
+	cosmetics_owned = data.get("cosmetics_owned", [])
+	country = str(data.get("country", "brasil"))
 
 
 func _notification(what: int) -> void:

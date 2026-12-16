@@ -20,6 +20,7 @@ const PushableScript := preload("res://scripts/world/pushable.gd")
 const RaceScript := preload("res://scripts/race/race.gd")
 const KnockableScript := preload("res://scripts/world/knockable.gd")
 const GarageScript := preload("res://scripts/garage/garage_menu.gd")
+const CasaScript := preload("res://scripts/home/casa.gd")
 
 var layout: Dictionary
 var car: Car
@@ -39,8 +40,7 @@ var _lamp_glows: Array[Sprite2D] = []
 var _time := 0.0
 var garage_pos := Vector2.ZERO
 var garage_menu: CanvasLayer
-var _garage_label: Node2D
-var _garage_ring: Node2D
+var casa: CanvasLayer
 
 
 func _ready() -> void:
@@ -347,12 +347,11 @@ func _build_ui() -> void:
 	pause.layer = 40
 	add_child(pause)
 	pause.reset_requested.connect(reset_car)
-	pause.abort_requested.connect(func() -> void: race.abort())
+	pause.abort_requested.connect(go_home)
 
 
 func _on_start() -> void:
-	car.controls_enabled = true
-	hud.show_hud()
+	go_home()
 
 
 func _process(dt: float) -> void:
@@ -369,70 +368,80 @@ func _process(dt: float) -> void:
 		if Rect2(r[0], r[1], r[2], r[3]).has_point(car.global_position):
 			zone = z["name"]
 	hud.set_zone(zone)
-	if _garage_ring:
-		_garage_ring.queue_redraw()
-		var near := player_near_garage()
-		_garage_label.visible = not race.is_racing()
-		hud.set_prompt("ENTER: ENTRAR NA OFICINA" if near else "")
+
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if car.controls_enabled and event.is_action_pressed("resetar"):
 		reset_car()
-	elif event.is_action_pressed("confirmar") and player_near_garage():
-		get_viewport().set_input_as_handled()
-		open_garage()
 
 
-# ------------------------------------------------------------------ oficina
+# ------------------------------------------------------------------ casa e oficina
 func _build_garage() -> void:
-	if not layout.has("garage"):
-		return
-	garage_pos = Vector2(layout["garage"]["x"], layout["garage"]["y"])
-	_garage_ring = Node2D.new()
-	_garage_ring.z_index = 1
-	_garage_ring.draw.connect(func() -> void:
-		var pulse := 0.5 + 0.5 * sin(_time * 4.0)
-		_garage_ring.draw_arc(garage_pos, 24.0 + pulse * 3.0, 0, TAU, 32, Color(0.3, 0.9, 1.0, 0.85), 2.0)
-		_garage_ring.draw_arc(garage_pos, 16.0, 0, TAU, 24, Color(1.0, 1.0, 1.0, 0.5), 1.0))
-	ground_fx.add_child(_garage_ring)
-	_garage_label = Node2D.new()
-	_garage_label.position = Game.to_view(garage_pos) + Vector2(0, -2)
-	var l := Label.new()
-	l.text = "OFICINA"
-	l.add_theme_font_override("font", Game.font_small)
-	l.add_theme_font_size_override("font_size", 8)
-	l.add_theme_color_override("font_color", Color("9ff0ff"))
-	l.add_theme_color_override("font_outline_color", Color("1a0f2e"))
-	l.add_theme_constant_override("outline_size", 3)
-	l.position = Vector2(-17, -20)
-	_garage_label.add_child(l)
-	entities.add_child(_garage_label)
 	garage_menu = CanvasLayer.new()
 	garage_menu.set_script(GarageScript)
 	garage_menu.layer = 35
 	add_child(garage_menu)
 	garage_menu.closed.connect(_on_garage_closed)
+	casa = CanvasLayer.new()
+	casa.set_script(CasaScript)
+	casa.layer = 34
+	add_child(casa)
+	var tp: Array = []
+	for p in race.main_path:
+		tp.append(p)
+	casa.track_points = tp
+	casa.go_oficina.connect(func() -> void:
+		casa.close()
+		garage_menu.open(car))
+	casa.go_visual.connect(func() -> void:
+		if has_node("Visual"):
+			casa.close()
+			get_node("Visual").open(car))
+	casa.go_role.connect(_go_role)
+	casa.go_race.connect(_go_race)
 
 
-func player_near_garage() -> bool:
-	return garage_pos != Vector2.ZERO and car.controls_enabled and not race.is_racing() \
-		and car.global_position.distance_to(garage_pos) < 34.0 and car.velocity.length() < 60.0
-
-
-func open_garage() -> void:
+## Volta pra casa (menu principal). Larga qualquer corrida.
+func go_home() -> void:
+	if race.is_racing() or race.state == race.State.FINISHED:
+		race.abort()
 	car.controls_enabled = false
 	car.velocity = Vector2.ZERO
 	hud.root.visible = false
-	garage_menu.open(car)
+	Game.save_game()
+	_refresh_player()
+	casa.open()
+
+
+func _go_role() -> void:
+	casa.close()
+	car.reset_to(_spawn_pos, _spawn_rot)
+	camera.snap_to_target()
+	car.controls_enabled = true
+	hud.show_hud()
+
+
+func _go_race(_race_id: String) -> void:
+	casa.close()
+	hud.show_hud()
+	hud.hide_help()
+	car.controls_enabled = true
+	race.start_race()
+	camera.snap_to_target()
+
+
+func _refresh_player() -> void:
+	Game.apply_to_car(car)
+	apply_paint()
+	car.get_meta("visual").set_look(Game.player_overlays(), Game.player_lower(), Game.livery_texture())
+
+
+func open_garage() -> void:
+	go_home()
 
 
 func _on_garage_closed() -> void:
-	Game.apply_to_car(car)
-	apply_paint()
+	_refresh_player()
 	Game.save_game()
-	car.controls_enabled = true
-	hud.root.visible = true
-	# sai da oficina de frente para a rua
-	car.reset_to(garage_pos + Vector2(0, 14), 0.0)
-	camera.snap_to_target()
+	casa.open()

@@ -127,10 +127,22 @@ def build_car(shape, opts):
                     c = TIRE if not outer else TIRE_SIDE
                     if outer and d2 <= (wr - 2) ** 2:
                         c = opts.get("rim", RIM)
+                        style = opts.get("rim_style", "raios")
+                        dx_, dz_ = x - ax, z - wz
                         if d2 <= 1:
                             c = HUB
-                        elif (x - ax + z - wz) % 3 == 0:
-                            c = RIM_DARK  # raios
+                        elif style == "raios" and (dx_ + dz_) % 3 == 0:
+                            c = shade(c, 0.6)
+                        elif style == "estrela" and (dx_ == 0 or dz_ == 0 or abs(dx_) == abs(dz_)):
+                            c = shade(c, 1.15)
+                        elif style == "estrela":
+                            c = shade(c, 0.45)
+                        elif style == "solida" and d2 >= (wr - 3) ** 2:
+                            c = shade(c, 0.8)
+                        elif style == "colmeia" and (dx_ * 2 + dz_ * 3) % 4 == 0:
+                            c = shade(c, 0.5)
+                        if opts.get("calipers") and dx_ >= 1 and dz_ >= 1 and d2 >= 3:
+                            c = opts["calipers"]
                     put(z, y, x, "detail", c)
 
     # ---- carroceria baixa
@@ -236,9 +248,11 @@ def build_car(shape, opts):
                     put(z, y, x, "paint", 1.05 if not (edge_x or edge_y) else 0.9)
                     continue
                 if not (edge_x or edge_y):
-                    # interior visto pelos vidros
+                    # interior macico (sem buracos quando a camada gira)
                     if k <= 2:
                         put(z, y, x, "detail", SEAT if (x in (mid - 3, mid + 3) and abs(y - cy) > 2) else INTERIOR)
+                    else:
+                        put(z, y, x, "detail", GLASS)
                     continue
                 pillar = x in (xa, xa + 1, mid, xb - 1, xb) and edge_y
                 if edge_x and (y in (ya, yb)):
@@ -247,12 +261,10 @@ def build_car(shape, opts):
                     put(z, y, x, "paint", 0.8)
                 else:
                     col = GLASS
-                    if x == xb and k >= nz - 2:
+                    if k >= nz - 2:
                         col = GLASS_TOP
-                    if edge_y and (x - 2 * k) % 11 == 0:
-                        col = GLASS_HI  # reflexo diagonal
-                    if x == xb and abs(y - cy) > 3 and (y - k) % 9 == 0:
-                        col = GLASS_HI
+                    if x == xb and k == nz - 3 and abs(y - cy) < (yb - ya) * 0.3:
+                        col = GLASS_HI  # reflexo do sol no para-brisa
                     put(z, y, x, "detail", col)
     # teto: detalhes
     zr = roof_z
@@ -273,6 +285,38 @@ def build_car(shape, opts):
         for y in (Y0 + 4, Y1 - 4):
             put(zt + 1, y, X0 + 2, "detail", BUMPER)
             put(zt + 2, y, X0 + 2, "detail", BUMPER)
+    # saia lateral
+    if opts.get("skirt"):
+        for x in range(axles[1] + wr + 2, axles[0] - wr - 1):
+            for y in (Y0 - 1, Y1 + 1):
+                put(zb0 - 1, y, x, "paint", 0.7)
+                put(zb0, y, x, "paint", 0.8)
+    # spoiler dianteiro (lip)
+    if opts.get("lip"):
+        for y in range(Y0 + 1, Y1):
+            put(zb0 - 1, y, X1 + 1, "detail", BUMPER)
+            put(zb0, y, X1 + 1, "paint", 0.75)
+    # escape esportivo (ponteira grande)
+    if opts.get("exhaust_big"):
+        for y in range(Y1 - 8, Y1 - 3):
+            for z in range(zb0, zb0 + 3):
+                ring = y in (Y1 - 8, Y1 - 4) or z in (zb0, zb0 + 2)
+                put(z, y, X0 - 1, "detail", CHROME if ring else GRILLE)
+                put(z, y, X0, "detail", shade(CHROME, 0.7))
+    # asa grande (GT)
+    if opts.get("wing"):
+        for y in range(Y0, Y1 + 1):
+            for x in (X0 + 1, X0 + 2, X0 + 3):
+                put(zt + 6, y, x, "paint", 1.0 if x != X0 + 1 else 0.8)
+        for y in (Y0 + 4, Y1 - 4):
+            for z in range(zt + 1, zt + 6):
+                put(z, y, X0 + 2, "detail", BUMPER)
+    # rack de teto ja existe; farois de milha (kit rali)
+    if opts.get("lights"):
+        for y in (cy - 6, cy - 3, cy + 3, cy + 6):
+            yy = int(round(y))
+            put(roof_z + 1, yy, ct1 - 1, "detail", HEAD)
+            put(roof_z + 1, yy, ct1 - 2, "detail", BUMPER)
     # faixas de corrida (pintura de fabrica do rival)
     if opts.get("stripe"):
         sc = opts["stripe"]
@@ -316,12 +360,46 @@ def to_sheets(grid):
 
 
 CARS = {
-    "brasinha": ("hatch", {"odd_door": PRIMER, "rust": True, "rim": hx("8d8f99")}),
+    "brasinha": ("hatch", {"rim": hx("8d8f99")}),
     "rival_azul": ("seda", {"stripe": hx("ffffff"), "rim": hx("e6e8f0")}),
     "rival_amarelo": ("compacto", {"rack": True, "rim": hx("2f2c3a")}),
     "rival_roxo": ("cupe", {"spoiler": True, "scoop": True, "stripe": hx("ff2d86"), "rim": hx("ffd166"),
                             "friso": False}),
 }
+
+
+# Pecas visiveis do carro do jogador: cada uma vira uma folha "por cima"
+# (so os voxels que mudam em relacao ao carro base). O jogo liga/desliga.
+RIM_COLORS = {"prata": hx("c9ccd8"), "preta": hx("2f2c3a"), "dourada": hx("ffd166"),
+              "branca": hx("f4f4f8"), "vermelha": hx("e63946"), "azul": hx("3a86ff")}
+RIM_STYLES = ["raios", "estrela", "solida", "colmeia"]
+OVERLAYS = {
+    "brasinha": dict(
+        [("velho", {"odd_door": PRIMER, "rust": True}),
+         ("scoop", {"scoop": True}),
+         ("spoiler", {"spoiler": True}),
+         ("wing", {"wing": True}),
+         ("rack", {"rack": True}),
+         ("lights", {"rack": True, "lights": True}),
+         ("skirt", {"skirt": True}),
+         ("lip", {"lip": True}),
+         ("exhaust_big", {"exhaust_big": True}),
+         ("calipers", {"calipers": hx("e63946")})]
+        + [("rim_%s_%s" % (st, cn), {"rim": cc, "rim_style": st})
+           for st in RIM_STYLES for cn, cc in RIM_COLORS.items()]),
+}
+
+
+def diff_grid(base, mod):
+    out = [[[None] * LW for _ in range(LH)] for _ in range(NZ)]
+    n = 0
+    for z in range(NZ):
+        for y in range(LH):
+            for x in range(LW):
+                if mod[z][y][x] is not None and mod[z][y][x] != base[z][y][x]:
+                    out[z][y][x] = mod[z][y][x]
+                    n += 1
+    return out, n
 
 
 def main():
@@ -334,7 +412,17 @@ def main():
         paint, detail = to_sheets(grid)
         paint.save(os.path.join(out, f"{cid}_paint.png"))
         detail.save(os.path.join(out, f"{cid}_detail.png"))
-        meta[cid] = {"shape": shape, "layers": NZ, "layer_w": LW, "layer_h": LH}
+        meta[cid] = {"shape": shape, "layers": NZ, "layer_w": LW, "layer_h": LH, "overlays": []}
+        for oname, oopts in OVERLAYS.get(cid, {}).items():
+            mg = build_car(shape, dict(opts, **oopts))
+            topmost_light(mg)
+            dg, n = diff_grid(grid, mg)
+            if n == 0:
+                continue
+            op, od = to_sheets(dg)
+            op.save(os.path.join(out, f"{cid}_ov_{oname}_paint.png"))
+            od.save(os.path.join(out, f"{cid}_ov_{oname}_detail.png"))
+            meta[cid]["overlays"].append(oname)
         # previa composta (para conferir)
     with open(os.path.join(out, "cars.json"), "w") as f:
         json.dump(meta, f, indent=1)

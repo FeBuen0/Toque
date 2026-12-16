@@ -52,7 +52,7 @@ func setup(c: Car) -> void:
 	zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	zone_label.size = Vector2(480, 12)
 	help_label = _label(Vector2(6, 270 - 46), 8, Color(1, 0.95, 0.88, 0.9))
-	help_label.text = "WASD/SETAS dirigir   ESPACO freio de mao\nH buzina   R voltar   ESC pausa   F11 tela cheia\nOFICINA e CORRIDA: pare no anel e aperte ENTER"
+	help_label.text = "WASD/SETAS dirigir   ESPACO freio de mao\nH buzina   R voltar   ESC pausa   F11 tela cheia\nESC: pausa e voltar pra casa"
 	prompt_label = _label(Vector2(0, 196), 8, Color("9ff0ff"))
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt_label.size = Vector2(480, 12)

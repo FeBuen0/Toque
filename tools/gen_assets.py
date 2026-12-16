@@ -41,7 +41,7 @@ def mix(a, b, t):
 
 # --------------------------------------------------------------- paleta
 P = {
-    "asphalt": hx("3d3656"), "asphalt2": hx("36304d"), "asphalt_patch": hx("2c2740"),
+    "asphalt": hx("3d3656"), "asphalt2": hx("36304d"), "asphalt_patch": hx("37314f"),
     "yellow": hx("f5c84c"), "white": hx("efe4d6"),
     "sidewalk": hx("d9c3a5"), "sidewalk_line": hx("c2a988"), "curb": hx("f0e2cc"),
     "curb_shadow": hx("2a2238"),
@@ -268,8 +268,10 @@ for _ in range(140):
         continue
     k = rng.random()
     if k < 0.35:   # remendo
-        w, h = rng.randint(6, 16), rng.randint(4, 10)
-        gd.rectangle([x, y, x + w, y + h], fill=P["asphalt_patch"])
+        # remendo irregular (bolhas sobrepostas), quase da cor do asfalto
+        for _j in range(rng.randint(3, 5)):
+            ex, ey = x + rng.randint(-4, 4), y + rng.randint(-3, 3)
+            gd.ellipse([ex, ey, ex + rng.randint(4, 8), ey + rng.randint(3, 6)], fill=P["asphalt_patch"])
     elif k < 0.6:  # mancha de oleo
         gd.ellipse([x, y, x + rng.randint(4, 8), y + rng.randint(3, 5)], fill=hx("251f35"))
     elif k < 0.8:  # bueiro
@@ -1307,6 +1309,14 @@ save(glow(32, hx("ff3355"), 0.8), "assets/fx/tail_glow.png")
 save(glow(24, hx("ffb347"), 1.0), "assets/fx/flame.png")
 smoke = Image.new("RGBA", (4, 4), (255, 255, 255, 255))
 save(smoke, "assets/fx/pixel.png")
+# fumaca redonda (sem quadrados): disco 8x8 com borda mais clara
+puff = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+for yy_ in range(8):
+    for xx_ in range(8):
+        d_ = math.hypot(xx_ - 3.5, yy_ - 3.5)
+        if d_ <= 3.6:
+            puff.putpixel((xx_, yy_), (255, 255, 255, 255 if d_ < 2.4 else 150))
+save(puff, "assets/fx/puff.png")
 
 # --------------------------------------------------------------- icone
 ic = Image.new("RGBA", (64, 64), (0, 0, 0, 0))

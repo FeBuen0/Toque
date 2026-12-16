@@ -5,7 +5,15 @@ Achar carros destruídos, consertar, tunar e correr. Começando pelo Brasil.
 
 Feito em **Godot 4.8** (renderizador Compatibility: roda em PC fraco e, mais tarde, no celular).
 
-## Etapa 3: oficina, batidas e gráficos em dobro (esta versão)
+## Etapa 4, parte 1: casa, oficina visual e correções (esta versão)
+
+- **Casa** é o menu principal: a garagem de casa, com o carro no meio. Cada objeto é um botão: o quadro de **corridas** (mural), a **oficina**, o **visual** (parte 2), o **globo** para viajar para outro país (os outros países ainda estão trancados) e a **chave** para sair dirigindo livre.
+- **Oficina visual**: cada peça é um desenho. Embaixo aparecem as opções da peça escolhida (original, melhor, melhor ainda), com setas verdes e vermelhas do que muda, o preço e o desenho da peça que falta quando há incompatibilidade. As barras mostram o antes e o depois. Escape esportivo, tomada de ar do turbo, pinças de freio vermelhas e suspensão rebaixada aparecem no carro.
+- **Dano que pesa**: motor gasto perde força e velocidade final de verdade e começa a falhar; perto do zero o carro mal anda. Pneu gasto escorrega, freio gasto freia pouco, suspensão torta puxa, câmbio quebrado só vai até a 3ª. Por outro lado, cada batida conta uma vez só (antes uma batida contava várias), então quebra menos fácil.
+- **Ré só depois de parar**: frear no meio do drift não dá mais ré.
+- **Correções visuais**: o vidro e a cabine do carro não têm mais buracos/quadrados pretos, a fumaça é redonda e os remendos quadrados do asfalto sumiram.
+
+## Etapa 3: oficina, batidas e gráficos em dobro
 
 - **Gráficos em 2x**: o jogo agora roda em 960x540 (antes 480x270). Carros, prédios, chão e objetos foram redesenhados com o dobro de pixels.
 - **Carros novos em voxel** (24 camadas de sprite stacking): lataria pintada separada dos detalhes (vidro, rodas, faróis, frisos), pronta para pintura e peças visíveis na Etapa 4.
@@ -52,7 +60,7 @@ Feito em **Godot 4.8** (renderizador Compatibility: roda em PC fraco e, mais tar
 | Buzina | H | X |
 | Voltar pro início | R | Y |
 | Pausa | Esc / P | Start |
-| Entrar na oficina / começar corrida | Enter | A |
+| Escolher nos menus | Enter / mouse | A |
 | Tela cheia | F11 | |
 
 ## Como rodar
@@ -69,7 +77,8 @@ scenes/        main.tscn (mundo) e car.tscn (carro reutilizável, também para C
 scripts/
   autoload/    Game: controles, fontes, dinheiro, garagem e save
   car/         física (car.gd), ficha (car_stats.gd), desenho em sprite stacking
-  garage/      catálogo de peças e regras (parts.gd), tela da oficina
+  garage/      catálogo de peças e regras (parts.gd), tela da oficina, pintura livre (livery.gd)
+  home/        casa (menu principal: mural, viagem)
   race/        corrida (race.gd) e pilotos CPU (cpu_driver.gd)
   audio/       som procedural do carro
   world/       montagem do bairro, prédios, câmera, marcas de pneu, objetos empurráveis
@@ -83,6 +92,7 @@ tools/         gerador da arte, bancada de testes do carro, screenshots automát
 ```bash
 # Regerar toda a pixel art e o mapa (Python 3 + Pillow + numpy); os carros vêm de tools/gen_cars.py
 python3 tools/gen_assets.py
+python3 tools/gen_ui.py      # ícones das peças, casa e bandeiras
 
 # Bancada: mede 0-100, velocidade final e frenagem
 godot --headless res://tools/bench_car.tscn

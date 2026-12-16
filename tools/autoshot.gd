@@ -72,6 +72,23 @@ func _physics_process(dt: float) -> void:
 				var title := world.get_node("Title")
 				title._leaving = true
 				title.started.emit()
+				_step = 20
+				_e0 = _t
+		20:
+			# casa: menu principal
+			if _once("casa", e > 0.6):
+				_shot("02_casa")
+			if _once("casa_mural", e > 0.8):
+				world.casa.mode = 1
+			if _once("mural_shot", e > 1.2):
+				_shot("03_mural")
+			if _once("viagem_mode", e > 1.4):
+				world.casa.mode = 2
+				world.casa.sub_cursor = 4
+			if _once("viagem_shot", e > 1.8):
+				_shot("04_viagem")
+				world.casa.mode = 0
+				world.casa.go_role.emit()
 				_step = 10
 				_e0 = _t
 		10:
@@ -79,7 +96,7 @@ func _physics_process(dt: float) -> void:
 			if e < 0.05:
 				_place(Vector2(1150, 1640), 0.3, 0.0)
 			if _once("oficina_fora", e > 0.8):
-				_shot("02_oficina_fora")
+				_shot("05_carro_rua")
 			if e > 1.0:
 				# poste: passa por cima a 80 km/h, nao pode parar o carro
 				_place(Vector2(1120, 576), 0.0, 80.0)
@@ -88,7 +105,7 @@ func _physics_process(dt: float) -> void:
 		11:
 			_press("acelerar", e < 1.0)
 			if _once("poste", e > 0.75):
-				_shot("03_poste_caido")
+				_shot("06_poste_caido")
 				print("poste: vel depois %.0f km/h, lataria %.2f" % [car.speed_kmh(), car.part_health("lataria")])
 			if e > 1.0:
 				_press("acelerar", false)
@@ -103,32 +120,32 @@ func _physics_process(dt: float) -> void:
 				for k in Game.condition:
 					cs += "%s=%.2f " % [k, Game.condition[k]]
 				print("parede: vel %.0f km/h  %s" % [car.speed_kmh(), cs])
-				_shot("04_batida_parede")
+				_shot("07_batida_parede")
 			if e > 1.2:
 				Game.money = 12000
-				world.open_garage()
+				world.go_home()
+				world.casa.go_oficina.emit()
 				_step = 13
 				_e0 = _t
 		13:
 			var gm = world.garage_menu
 			if _once("garagem", e > 0.5):
-				_shot("05_oficina")
+				_shot("08_oficina")
 			if _once("garagem_turbo", e > 0.8):
-				gm.cursor = 4
-				gm._accept()  # abre o slot "Turbo"
-				gm.slot_cursor = 1
+				gm.slot_i = 3  # Turbo
+				gm.row = 2
+				gm.card_i = 1
 			if _once("garagem_turbo_shot", e > 1.2):
-				_shot("06_oficina_turbo")
+				_shot("09_oficina_turbo")
 			if _once("garagem_compra", e > 1.4):
 				gm._accept()  # compra turbo pequeno (sem pistao forjado)
 				print("turbo: dinheiro %d faults %s pm %.2f" % [Game.money, str(car.faults), car.stats.get_meta("power_mult")])
 			if e > 1.8:
 				Game.installed = {}
 				Game.owned = []
-				gm.mode = 0
-				gm.cursor = 0
-				gm._accept()  # conserta
+				gm._repair()
 				gm._close()
+				world.casa.go_role.emit()
 				print("depois do conserto: motor %.2f lataria %.2f" % [Game.condition["motor"], Game.condition["lataria"]])
 				_step = 1
 				_e0 = _t
@@ -147,7 +164,7 @@ func _physics_process(dt: float) -> void:
 				car.driver = d
 				_press("freio_de_mao", false)
 			if _once("rot", e > 1.4):
-				_shot("07_drift_rotatoria")
+				_shot("10_drift_rotatoria")
 			if e > 1.0 and e < 5.0:
 				set_meta("vsum", float(get_meta("vsum", 0.0)) + car.speed_kmh() * dt)
 				if car.drifting:
@@ -162,16 +179,16 @@ func _physics_process(dt: float) -> void:
 			if e < 0.05:
 				_place(Vector2(600, 1100), -PI / 2, 40.0)
 			if _once("bairro", e > 0.8):
-				_shot("08_bairro")
+				_shot("11_bairro")
 			if e > 1.0:
 				_place(Vector2(1260, 1640), 0.0, 0.0)
 				_step = 3
 				_e0 = _t
 		3:
 			if _once("marcador", e > 0.6):
-				_shot("09_marcador_corrida")
+				_shot("12_bairro2")
 			if e > 0.8:
-				world.race.start_race()
+				world.casa.go_race.emit("vila")
 				# jogador no piloto automatico (linha principal, sem atalhos)
 				var d: CpuDriver = CpuDriverScript.new()
 				d.path = world.race.build_path([])
@@ -182,11 +199,11 @@ func _physics_process(dt: float) -> void:
 				_e0 = _t
 		4:
 			if _once("largada", e > 1.6):
-				_shot("10_largada")
+				_shot("13_largada")
 			if _once("corrida", e > 12.0):
-				_shot("11_corrida")
+				_shot("14_corrida")
 			if _once("corrida2", e > 30.0):
-				_shot("12_corrida2")
+				_shot("15_corrida2")
 			if int(e) % 10 == 0 and _once("log%d" % int(e), true):
 				var s := ""
 				for r in world.race.standings():
@@ -202,6 +219,6 @@ func _physics_process(dt: float) -> void:
 				get_tree().quit()
 		5:
 			if _once("res", e > 0.3):
-				_shot("13_resultado")
+				_shot("16_resultado")
 			if e > 0.8:
 				get_tree().quit()

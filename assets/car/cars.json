@@ -3,24 +3,63 @@
   "shape": "hatch",
   "layers": 24,
   "layer_w": 64,
-  "layer_h": 36
+  "layer_h": 36,
+  "overlays": [
+   "velho",
+   "scoop",
+   "spoiler",
+   "wing",
+   "rack",
+   "lights",
+   "skirt",
+   "lip",
+   "exhaust_big",
+   "calipers",
+   "rim_raios_prata",
+   "rim_raios_preta",
+   "rim_raios_dourada",
+   "rim_raios_branca",
+   "rim_raios_vermelha",
+   "rim_raios_azul",
+   "rim_estrela_prata",
+   "rim_estrela_preta",
+   "rim_estrela_dourada",
+   "rim_estrela_branca",
+   "rim_estrela_vermelha",
+   "rim_estrela_azul",
+   "rim_solida_prata",
+   "rim_solida_preta",
+   "rim_solida_dourada",
+   "rim_solida_branca",
+   "rim_solida_vermelha",
+   "rim_solida_azul",
+   "rim_colmeia_prata",
+   "rim_colmeia_preta",
+   "rim_colmeia_dourada",
+   "rim_colmeia_branca",
+   "rim_colmeia_vermelha",
+   "rim_colmeia_azul"
+  ]
  },
  "rival_azul": {
   "shape": "seda",
   "layers": 24,
   "layer_w": 64,
-  "layer_h": 36
+  "layer_h": 36,
+  "overlays": []
  },
  "rival_amarelo": {
   "shape": "compacto",
   "layers": 24,
   "layer_w": 64,
-  "layer_h": 36
+  "layer_h": 36,
+  "overlays": []
  },
  "rival_roxo": {
   "shape": "cupe",
   "layers": 24,
   "layer_w": 64,
-  "layer_h": 36
+  "layer_h": 36,
+  "overlays": []
  }
 }

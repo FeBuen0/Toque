@@ -37,7 +37,7 @@ func _ready() -> void:
 	_button(box, "VOLTAR (R)", func() -> void:
 		reset_requested.emit()
 		_close())
-	_button(box, "ABANDONAR CORRIDA", func() -> void:
+	_button(box, "VOLTAR PRA CASA", func() -> void:
 		abort_requested.emit()
 		_close())
 	_button(box, "TELA CHEIA", Game.toggle_fullscreen)

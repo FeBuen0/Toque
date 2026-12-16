@@ -68,6 +68,9 @@ var _misfire := 0.0
 var _misfire_cd := 0.0
 var _slip_msg_cd := 0.0
 var _pull := 0.0
+var _rev_hold := 0.0
+var _stop_clamp := false
+var _impact_cd := 0.0
 
 
 func _ready() -> void:
@@ -97,7 +100,9 @@ func hit_prop(strength: float) -> void:
 
 
 func top_speed() -> float:
-	return Game.kmh_to_px(stats.top_speed_kmh)
+	var h := part_health("motor")
+	var lat := part_health("lataria")
+	return Game.kmh_to_px(stats.top_speed_kmh) * (0.35 + 0.65 * minf(1.0, h * 1.6)) * (0.9 + 0.1 * lat)
 
 
 func speed_kmh() -> float:
@@ -159,13 +164,17 @@ func _physics_process(dt: float) -> void:
 			accel += ef
 		else:
 			accel += stats.brake_decel * throttle
+	var brake_eff := 0.35 + 0.65 * part_health("freios")
+	if brake > 0.01 and absf(vf) < 2.0:
+		_rev_hold += dt
+	elif brake <= 0.01:
+		_rev_hold = 0.0
 	if brake > 0.01:
-		if vf > 8.0:
-			accel -= stats.brake_decel * brake * (0.5 + 0.5 * part_health("freios"))
-		elif vf > -Game.kmh_to_px(stats.reverse_kmh):
-			# quase parado: a re entra na hora
-			if vf > 0.0:
-				vf = 0.0
+		if vf > 2.0:
+			# freando: a re so entra depois que o carro para
+			accel -= stats.brake_decel * brake * brake_eff
+			_stop_clamp = true
+		elif vf > -Game.kmh_to_px(stats.reverse_kmh) and (_rev_hold > 0.18 or vf < -2.0):
 			accel -= stats.reverse_accel * brake
 	if boost_time > 0.0:
 		boost_time -= dt
@@ -174,7 +183,11 @@ func _physics_process(dt: float) -> void:
 	if handbrake:
 		accel -= signf(vf) * stats.handbrake_decel
 	accel -= vf * (stats.rolling_drag + surf["drag"]) + vf * absf(vf) * stats.air_drag
+	var vf_before := vf
 	vf += accel * dt
+	if _stop_clamp and vf_before > 0.0 and vf < 0.0:
+		vf = 0.0  # o freio para o carro, nao empurra pra tras
+	_stop_clamp = false
 	if throttle < 0.01 and brake < 0.01 and absf(vf) < 6.0:
 		vf = move_toward(vf, 0.0, 60.0 * dt)
 
@@ -190,8 +203,8 @@ func _physics_process(dt: float) -> void:
 	var target_yaw := steer * max_yaw * steer_auth * dir
 	# suspensao torta: o carro puxa para um lado e o volante fica mole
 	var susp := part_health("suspensao")
-	if susp < 0.6:
-		target_yaw += _pull * (0.6 - susp) * 0.5 * steer_auth * dir
+	if susp < 0.7:
+		target_yaw += _pull * (0.7 - susp) * 1.1 * steer_auth * dir
 	var resp := stats.steer_response * (0.6 + 0.4 * susp)
 	yaw_rate = lerpf(yaw_rate, target_yaw, 1.0 - exp(-resp * dt))
 	rotation += yaw_rate * dt
@@ -200,7 +213,7 @@ func _physics_process(dt: float) -> void:
 	var grip_mult: float = surf["grip"]
 	if surface != &"asfalto" and surface != &"calcada":
 		grip_mult *= stats.get_meta("dirt_grip", 1.0)
-	grip_mult *= 0.7 + 0.3 * part_health("pneus")
+	grip_mult *= 0.5 + 0.5 * part_health("pneus")
 	if handbrake:
 		grip_mult *= stats.handbrake_grip
 	elif drifting:
@@ -256,7 +269,9 @@ func _engine_force() -> float:
 
 ## Potencia perdida por dano, falhas e superaquecimento.
 func _engine_health_mult() -> float:
-	var m := 0.55 + 0.45 * part_health("motor")
+	var h := part_health("motor")
+	# motor gasto perde forca de verdade; quase morto mal anda
+	var m := 0.12 + 0.88 * pow(h, 0.75) if h > 0.04 else 0.1
 	if _misfire > 0.0:
 		m *= 0.35
 	if limp_mode:
@@ -266,6 +281,7 @@ func _engine_health_mult() -> float:
 
 func _update_faults(dt: float) -> void:
 	_misfire = maxf(0.0, _misfire - dt)
+	_impact_cd = maxf(0.0, _impact_cd - dt)
 	_misfire_cd = maxf(0.0, _misfire_cd - dt)
 	_slip_msg_cd = maxf(0.0, _slip_msg_cd - dt)
 	var rn := (rpm - stats.idle_rpm) / (stats.redline_rpm - stats.idle_rpm)
@@ -274,8 +290,8 @@ func _update_faults(dt: float) -> void:
 	if "knock" in faults and throttle > 0.6 and rn > 0.55:
 		knock_rate = 0.9
 		damage("motor", 0.004 * dt)
-	if part_health("motor") < 0.25 and throttle > 0.5:
-		knock_rate += 0.5
+	if part_health("motor") < 0.3 and throttle > 0.4:
+		knock_rate += 0.6 + (0.3 - part_health("motor")) * 6.0
 	if knock_rate > 0.0 and _misfire_cd <= 0.0 and randf() < knock_rate * dt:
 		_misfire = randf_range(0.12, 0.3)
 		_misfire_cd = 0.4
@@ -295,7 +311,7 @@ func _update_faults(dt: float) -> void:
 	elif limp_mode and engine_temp < 0.65:
 		limp_mode = false
 	# desgaste normal: pneu arrasta, freio esquenta
-	damage("pneus", skid_amount * dt * 0.0012)
+	damage("pneus", skid_amount * dt * 0.001)
 	if brake > 0.1 and forward_speed > 30.0:
 		damage("freios", brake * dt * 0.0006)
 
@@ -319,6 +335,8 @@ func _update_gearbox(vf: float, top: float, dt: float) -> void:
 	if shift_timer > 0.0:
 		return
 	var shift_t := stats.shift_time * (1.0 + (1.0 - part_health("cambio")) * 2.5)
+	if part_health("cambio") < 0.15:
+		n = mini(n, 3)  # cambio quebrado: so entra ate a 3a
 	if gear < n and speed > gtop * 0.97 and throttle > 0.1:
 		gear += 1
 		shift_timer = shift_t
@@ -367,13 +385,17 @@ func _move_and_collide_world(_dt: float) -> void:
 
 ## Batida: distribui dano conforme o lado que bateu.
 func _impact_damage(into: float, local_n: Vector2) -> void:
-	var d := clampf((into - 40.0) / 380.0, 0.0, 0.5)
+	# uma batida conta uma vez so (o motor de fisica reporta varios contatos)
+	if _impact_cd > 0.0:
+		return
+	var d := clampf((into - 55.0) / 480.0, 0.0, 0.4)
 	if d <= 0.0:
 		return
+	_impact_cd = 0.35
 	damage("lataria", d)
 	if local_n.x < -0.6:      # bateu de frente
-		damage("motor", d * 0.55)
-		damage("suspensao", d * 0.3)
+		damage("motor", d * 0.75)
+		damage("suspensao", d * 0.35)
 	elif local_n.x > 0.6:     # bateu de traseira
 		damage("cambio", d * 0.3)
 	else:                     # de lado

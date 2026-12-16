@@ -47,10 +47,10 @@ func _ready() -> void:
 	title.size = Vector2(480, 80)
 	root.add_child(title)
 
-	var sub := _small("ETAPA 3  -  OFICINA", Vector2(0, 136), Color("ffd166"))
+	var sub := _small("ETAPA 4  -  CASA E VISUAL", Vector2(0, 136), Color("ffd166"))
 	sub.add_theme_font_size_override("font_size", 8)
 	_small("Vila Toque, Brasil  -  fim de tarde", Vector2(0, 150), Color("fff3e0"))
-	press = _small("APERTE ENTER PARA DIRIGIR", Vector2(0, 196), Color("fff3e0"))
+	press = _small("APERTE ENTER", Vector2(0, 196), Color("fff3e0"))
 	press.add_theme_font_override("font", Game.font_big)
 	_small("WASD/SETAS dirigir  -  ESPACO freio de mao  -  controle tambem funciona", Vector2(0, 250), Color(1, 0.9, 0.85, 0.85))
 

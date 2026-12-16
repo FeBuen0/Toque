@@ -74,8 +74,7 @@ func is_racing() -> bool:
 
 
 func player_near_marker() -> bool:
-	var c: Car = world.car
-	return state == State.IDLE and c.controls_enabled and c.global_position.distance_to(marker) < 40.0
+	return false
 
 
 ## Caminho de um piloto: tracado principal com os atalhos que ele conhece.
@@ -182,7 +181,7 @@ func _respawn(r: Dictionary) -> void:
 # ------------------------------------------------------------------ andamento
 func _physics_process(dt: float) -> void:
 	_t += dt
-	_marker_label.visible = state == State.IDLE
+	_marker_label.visible = false  # corridas agora comecam pelo mural da casa
 	guide.queue_redraw()
 	match state:
 		State.IDLE:
@@ -271,21 +270,17 @@ func finish_and_return(restart: bool) -> void:
 	hud.on_race_end()
 	if restart:
 		start_race()
+	else:
+		world.go_home()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("confirmar") and player_near_marker() and world.car.velocity.length() < 60.0:
-		start_race()
-		get_viewport().set_input_as_handled()
+	pass
 
 
 # ------------------------------------------------------------------ desenho no chao
 func _draw_guide() -> void:
 	if state == State.IDLE:
-		# marcador da corrida: anel pulsante na orla
-		var pulse := 0.5 + 0.5 * sin(_t * 4.0)
-		guide.draw_arc(marker, 26.0 + pulse * 4.0, 0, TAU, 32, Color(1.0, 0.82, 0.4, 0.8), 2.0)
-		guide.draw_arc(marker, 18.0, 0, TAU, 24, Color(1.0, 0.36, 0.56, 0.6), 1.0)
 		return
 	# setas no chao ao longo do tracado
 	var n := main_path.size()
