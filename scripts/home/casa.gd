@@ -25,7 +25,7 @@ const ITEMS := [
 
 ## Corridas no mural. "lock" = ainda nao existe (proximas etapas).
 const RACES := [
-	{"id": "vila", "name": "CIRCUITO DA VILA", "kind": "rua", "laps": 3, "prize": 1500},
+	{"id": "vila", "name": "VILA TOQUE", "kind": "rua", "laps": 3, "prize": 1500},
 	{"id": "role", "name": "TREINO LIVRE", "kind": "livre", "laps": 0, "prize": 0},
 	{"id": "arrancada", "name": "ARRANCADA", "kind": "arrancada", "lock": true},
 	{"id": "drift", "name": "DRIFT", "kind": "drift", "lock": true},
@@ -181,7 +181,7 @@ func _item_rect(i: int) -> Rect2:
 
 func _card_rect(i: int) -> Rect2:
 	if mode == Mode.MURAL:
-		return Rect2(28 + (i % 5) * 86, 60 + (i / 5) * 120, 78, 150)
+		return Rect2(28 + (i % 5) * 86, 70 + (i / 5) * 120, 78, 146)
 	return Rect2(24 + (i % 5) * 88, 54 + (i / 5) * 92, 80, 84)
 
 
