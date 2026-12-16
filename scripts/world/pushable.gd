@@ -24,7 +24,8 @@ func setup(up: Texture2D, fallen: Texture2D, radius: float, w: float, visual_par
 	collision_mask = 1 | 2 | 4
 	sprite = Sprite2D.new()
 	sprite.texture = up
-	sprite.offset = Vector2(0, -up.get_height() / 2.0 + 1)
+	sprite.scale = Vector2.ONE * Game.ART_SCALE
+	sprite.offset = Vector2(0, -up.get_height() / 2.0 + 2)
 	visual_parent.add_child(sprite)
 	var s := CollisionShape2D.new()
 	var c := CircleShape2D.new()

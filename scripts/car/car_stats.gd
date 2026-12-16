@@ -5,9 +5,11 @@ extends Resource
 
 @export var display_name := "Carro"
 @export_multiline var description := ""
-## Folha de sprite stacking (camadas lado a lado, frente para a direita).
-@export var sheet: Texture2D
-@export var layers := 11
+## Arte do carro: assets/car/<art_id>_paint.png (lataria em cinza, pintada com
+## body_color) e <art_id>_detail.png (vidros, rodas, luzes, frisos). Camadas de
+## sprite stacking lado a lado, frente para a direita (geradas por tools/gen_cars.py).
+@export var art_id := "brasinha"
+@export var layers := 24
 
 @export_group("Motor e cambio")
 @export var top_speed_kmh := 140.0
@@ -23,8 +25,8 @@ extends Resource
 
 @export_group("Freios")
 @export var brake_decel := 190.0
-@export var reverse_accel := 70.0
-@export var reverse_kmh := 30.0
+@export var reverse_accel := 170.0
+@export var reverse_kmh := 38.0
 @export var handbrake_decel := 45.0
 
 @export_group("Aderencia e direcao")

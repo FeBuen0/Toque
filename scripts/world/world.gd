@@ -18,6 +18,8 @@ const SkidScript := preload("res://scripts/world/skid_marks.gd")
 const BuildingScript := preload("res://scripts/world/building.gd")
 const PushableScript := preload("res://scripts/world/pushable.gd")
 const RaceScript := preload("res://scripts/race/race.gd")
+const KnockableScript := preload("res://scripts/world/knockable.gd")
+const GarageScript := preload("res://scripts/garage/garage_menu.gd")
 
 var layout: Dictionary
 var car: Car
@@ -35,6 +37,10 @@ var _spawn_pos := Vector2.ZERO
 var _spawn_rot := 0.0
 var _lamp_glows: Array[Sprite2D] = []
 var _time := 0.0
+var garage_pos := Vector2.ZERO
+var garage_menu: CanvasLayer
+var _garage_label: Node2D
+var _garage_ring: Node2D
 
 
 func _ready() -> void:
@@ -47,7 +53,9 @@ func _ready() -> void:
 	entities.name = "Entities"
 	entities.y_sort_enabled = true
 	add_child(entities)
-	car = spawn_car(preload("res://data/cars/brasinha.tres"), null)
+	car = spawn_car(Game.PLAYER_BASE, null)
+	Game.apply_to_car(car)
+	apply_paint()
 	var sp: Dictionary = layout["spawn"]
 	_spawn_pos = Vector2(sp["x"], sp["y"])
 	_spawn_rot = sp["rot"]
@@ -63,6 +71,7 @@ func _ready() -> void:
 	race.set_script(RaceScript)
 	add_child(race)
 	race.setup(self)
+	_build_garage()
 
 
 # ------------------------------------------------------------------ chao
@@ -73,6 +82,7 @@ func _build_ground() -> void:
 	g.name = "Ground"
 	g.texture = tex
 	g.centered = false
+	g.scale = Vector2.ONE * Game.ART_SCALE  # chao em 2x
 	g.z_index = -10
 	add_child(g)
 
@@ -124,8 +134,15 @@ func spawn_car(stats: CarStats, driver: Object) -> Car:
 	vis.car = c
 	vis.ground_layer = ground_fx
 	entities.add_child(vis)
+	c.set_meta("visual", vis)
 	skids.cars.append(c)
 	return c
+
+
+## Cor escolhida na garagem (alpha 0 = cor original do carro).
+func apply_paint() -> void:
+	var vis = car.get_meta("visual")
+	vis.body_color = Game.paint_color if Game.paint_color.a > 0.0 else car.stats.body_color
 
 
 func reset_car() -> void:
@@ -151,6 +168,7 @@ func _build_buildings() -> void:
 		_canopy = Sprite2D.new()
 		_canopy.texture = load("res://assets/world/canopy.png")
 		_canopy.centered = false
+		_canopy.scale = Vector2.ONE * Game.ART_SCALE
 		_canopy.position = Game.to_view(Vector2(c["x"], c["y"])) - Vector2(0, hv)
 		_canopy.z_index = 3
 		add_child(_canopy)
@@ -169,14 +187,24 @@ func _build_buildings() -> void:
 
 
 # ------------------------------------------------------------------ props
+## Coisas que caem quando o carro bate (so parede, predio e arvore param o carro):
+## tipo -> [raio, quanto o carro perde de velocidade]
+const KNOCKABLE := {
+	"lamp": [2.5, 0.22], "orelhao": [3.0, 0.18], "bench": [4.0, 0.14],
+	"tires": [5.0, 0.2], "pump": [3.5, 0.28],
+}
+
+
 func _build_props() -> void:
 	var tex := {}
-	for n in ["palm", "tree", "lamp", "cone", "cone_fallen", "bin", "orelhao", "bench", "goal", "tires", "pump"]:
+	for n in ["palm", "tree", "lamp", "cone", "bin", "orelhao", "bench", "goal", "tires", "pump"]:
 		tex[n] = load("res://assets/props/%s.png" % n)
+		var fp := "res://assets/props/%s_fallen.png" % n
+		tex[n + "_fallen"] = load(fp) if ResourceLoader.exists(fp) else null
 	var add_mat := CanvasItemMaterial.new()
 	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var glow_tex: Texture2D = load("res://assets/fx/lamp_glow.png")
-	var static_r := {"palm": 2.5, "tree": 3.0, "lamp": 1.5, "orelhao": 2.0, "bench": 3.0, "tires": 5.0, "pump": 3.0}
+	var static_r := {"palm": 2.5, "tree": 3.0}
 	for p in layout["props"]:
 		var t: String = p["type"]
 		var pos := Vector2(p["x"], p["y"])
@@ -188,36 +216,47 @@ func _build_props() -> void:
 			if t == "cone":
 				body.setup(tex["cone"], tex["cone_fallen"], 2.5, 1.0, entities)
 			else:
-				body.setup(tex["bin"], null, 3.0, 2.5, entities)
+				body.setup(tex["bin"], tex["bin_fallen"], 3.0, 2.5, entities)
+			continue
+		if KNOCKABLE.has(t):
+			var k := Area2D.new()
+			k.set_script(KnockableScript)
+			k.position = pos
+			k.setup(tex[t], tex[t + "_fallen"], KNOCKABLE[t][0], KNOCKABLE[t][1], entities)
+			physics.add_child(k)
+			if t == "lamp":
+				var g := Sprite2D.new()
+				g.texture = glow_tex
+				g.material = add_mat
+				g.position = Game.to_view(pos) + Vector2(5, -28)
+				g.scale = Vector2(0.3, 0.3)
+				g.modulate = Color(1.0, 0.8, 0.6)
+				g.z_index = 4
+				add_child(g)
+				_lamp_glows.append(g)
+				var pool := Sprite2D.new()
+				pool.texture = glow_tex
+				pool.position = pos + Vector2(6, 4)
+				pool.scale = Vector2(0.75, 0.5)
+				pool.modulate = Color(1.0, 0.75, 0.45, 0.55)
+				ground_fx.add_child(pool)
+				k.lights.append(g)
+				k.lights.append(pool)
 			continue
 		var s := Sprite2D.new()
 		s.texture = tex[t]
 		s.position = Game.to_view(pos)
 		s.centered = false
+		s.scale = Vector2.ONE * Game.ART_SCALE
 		var tw: float = s.texture.get_width()
 		var th: float = s.texture.get_height()
 		s.offset = Vector2(-tw / 2.0, -th)
 		if t == "goal":
 			s.offset = Vector2(-tw / 2.0, -th / 2.0)
+			s.flip_h = p.get("flip", false)
 		entities.add_child(s)
 		if static_r.has(t):
 			_add_static_circle(pos, static_r[t])
-		if t == "lamp":
-			var g := Sprite2D.new()
-			g.texture = glow_tex
-			g.material = add_mat
-			g.position = Game.to_view(pos) + Vector2(5, -28)
-			g.scale = Vector2(0.6, 0.6)
-			g.modulate = Color(1.0, 0.8, 0.6)
-			g.z_index = 4
-			add_child(g)
-			_lamp_glows.append(g)
-			var pool := Sprite2D.new()
-			pool.texture = glow_tex
-			pool.position = pos + Vector2(6, 4)
-			pool.scale = Vector2(1.5, 1.0)
-			pool.modulate = Color(1.0, 0.75, 0.45, 0.55)
-			ground_fx.add_child(pool)
 
 
 func _add_static_circle(pos: Vector2, r: float) -> void:
@@ -322,15 +361,78 @@ func _process(dt: float) -> void:
 		var under := _canopy_rect.has_point(car.global_position)
 		_canopy.modulate.a = move_toward(_canopy.modulate.a, 0.35 if under else 1.0, dt * 4.0)
 	for i in _lamp_glows.size():
-		_lamp_glows[i].modulate.a = 0.85 + 0.15 * sin(_time * 3.0 + i * 1.7)
+		if _lamp_glows[i].visible:
+			_lamp_glows[i].modulate.a = 0.85 + 0.15 * sin(_time * 3.0 + i * 1.7)
 	var zone := "Vila Toque"
 	for z in layout["zones"]:
 		var r: Array = z["rect"]
 		if Rect2(r[0], r[1], r[2], r[3]).has_point(car.global_position):
 			zone = z["name"]
 	hud.set_zone(zone)
+	if _garage_ring:
+		_garage_ring.queue_redraw()
+		var near := player_near_garage()
+		_garage_label.visible = not race.is_racing()
+		hud.set_prompt("ENTER: ENTRAR NA OFICINA" if near else "")
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if car.controls_enabled and event.is_action_pressed("resetar"):
 		reset_car()
+	elif event.is_action_pressed("confirmar") and player_near_garage():
+		get_viewport().set_input_as_handled()
+		open_garage()
+
+
+# ------------------------------------------------------------------ oficina
+func _build_garage() -> void:
+	if not layout.has("garage"):
+		return
+	garage_pos = Vector2(layout["garage"]["x"], layout["garage"]["y"])
+	_garage_ring = Node2D.new()
+	_garage_ring.z_index = 1
+	_garage_ring.draw.connect(func() -> void:
+		var pulse := 0.5 + 0.5 * sin(_time * 4.0)
+		_garage_ring.draw_arc(garage_pos, 24.0 + pulse * 3.0, 0, TAU, 32, Color(0.3, 0.9, 1.0, 0.85), 2.0)
+		_garage_ring.draw_arc(garage_pos, 16.0, 0, TAU, 24, Color(1.0, 1.0, 1.0, 0.5), 1.0))
+	ground_fx.add_child(_garage_ring)
+	_garage_label = Node2D.new()
+	_garage_label.position = Game.to_view(garage_pos) + Vector2(0, -2)
+	var l := Label.new()
+	l.text = "OFICINA"
+	l.add_theme_font_override("font", Game.font_small)
+	l.add_theme_font_size_override("font_size", 8)
+	l.add_theme_color_override("font_color", Color("9ff0ff"))
+	l.add_theme_color_override("font_outline_color", Color("1a0f2e"))
+	l.add_theme_constant_override("outline_size", 3)
+	l.position = Vector2(-17, -20)
+	_garage_label.add_child(l)
+	entities.add_child(_garage_label)
+	garage_menu = CanvasLayer.new()
+	garage_menu.set_script(GarageScript)
+	garage_menu.layer = 35
+	add_child(garage_menu)
+	garage_menu.closed.connect(_on_garage_closed)
+
+
+func player_near_garage() -> bool:
+	return garage_pos != Vector2.ZERO and car.controls_enabled and not race.is_racing() \
+		and car.global_position.distance_to(garage_pos) < 34.0 and car.velocity.length() < 60.0
+
+
+func open_garage() -> void:
+	car.controls_enabled = false
+	car.velocity = Vector2.ZERO
+	hud.root.visible = false
+	garage_menu.open(car)
+
+
+func _on_garage_closed() -> void:
+	Game.apply_to_car(car)
+	apply_paint()
+	Game.save_game()
+	car.controls_enabled = true
+	hud.root.visible = true
+	# sai da oficina de frente para a rua
+	car.reset_to(garage_pos + Vector2(0, 14), 0.0)
+	camera.snap_to_target()

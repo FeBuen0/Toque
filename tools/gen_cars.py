@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+"""Gerador dos carros do Toque em "voxel" para sprite stacking (resolucao 2x).
+
+Cada carro e um modelo 3D de blocos (voxels) descrito por parametros
+(comprimento, entre-eixos, capo, cabine, teto...). O modelo e fatiado em
+camadas horizontais. Para cada carro saem duas folhas:
+
+  assets/car/<id>_paint.png   so a lataria, em tons de cinza (o jogo pinta
+                              com a cor do carro, entao a pintura e trocavel)
+  assets/car/<id>_detail.png  o resto: vidros, pneus, rodas, farois,
+                              lanternas, para-choques, placa, frisos
+
+Camadas lado a lado da esquerda para a direita (camada 0 = chao).
+Frente do carro apontando para +x; +y e o lado direito do carro.
+Cada camada no jogo sobe 0.5 unidade do mundo (1 pixel na tela).
+
+Uso: python3 tools/gen_cars.py
+"""
+import json
+import math
+import os
+
+from PIL import Image
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LW, LH = 64, 36          # tamanho de cada camada (pixels 2x)
+NZ = 24                  # numero de camadas
+
+
+def hx(s, a=255):
+    s = s.lstrip("#")
+    return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16), a)
+
+
+def shade(c, f):
+    return tuple(max(0, min(255, int(v * f))) for v in c[:3]) + (c[3] if len(c) > 3 else 255,)
+
+
+TIRE = hx("1c1a24")
+TIRE_SIDE = hx("2a2735")
+RIM = hx("c9ccd8")
+RIM_DARK = hx("7d8196")
+HUB = hx("eef0f6")
+GLASS = hx("27406e")
+GLASS_HI = hx("8fc8ff")
+GLASS_TOP = hx("3a5a94")
+CHROME = hx("e6e8f0")
+BUMPER = hx("34303f")
+GRILLE = hx("1a1822")
+HEAD = hx("fff4c2")
+HEAD_HI = hx("ffffff")
+TAIL = hx("ff2a4a")
+TAIL_HI = hx("ff98a8")
+PLATE = hx("f2efe6")
+PLATE_TXT = hx("3a3550")
+UNDER = hx("15131c")
+INTERIOR = hx("2b2433")
+SEAT = hx("4a3b52")
+PRIMER = hx("9a9aa8")
+RUST = hx("a0522d")
+EXHAUST = hx("55505f")
+
+# formatos de carroceria (em pixels 2x; carro com ~52 de comprimento)
+SHAPES = {
+    # hatch popular quadradao (Brasinha)
+    "hatch": dict(length=50, width=26, wheel_r=5, wheel_w=5, front_axle=38, rear_axle=11,
+                  body_z=(3, 12), hood_start=36, trunk_end=6, cabin_bottom=(9, 38), cabin_top=(12, 33),
+                  roof_z=20, cab_inset=(3, 5), corner=4, hood_slope=1),
+    # seda longo (Faisca Azul)
+    "seda": dict(length=56, width=27, wheel_r=5, wheel_w=5, front_axle=43, rear_axle=12,
+                 body_z=(3, 12), hood_start=38, trunk_end=14, cabin_bottom=(14, 40), cabin_top=(17, 35),
+                 roof_z=20, cab_inset=(3, 5), corner=4, hood_slope=1),
+    # compacto (Vespa Amarela)
+    "compacto": dict(length=44, width=25, wheel_r=5, wheel_w=5, front_axle=34, rear_axle=10,
+                     body_z=(3, 11), hood_start=33, trunk_end=4, cabin_bottom=(7, 34), cabin_top=(10, 30),
+                     roof_z=20, cab_inset=(3, 5), corner=5, hood_slope=1),
+    # cupe baixo de capo longo (Roxinho GT)
+    "cupe": dict(length=54, width=27, wheel_r=6, wheel_w=6, front_axle=41, rear_axle=12,
+                 body_z=(3, 11), hood_start=34, trunk_end=9, cabin_bottom=(12, 35), cabin_top=(17, 30),
+                 roof_z=17, cab_inset=(3, 6), corner=5, hood_slope=2),
+}
+
+
+def rounded_in(x, y, x0, y0, x1, y1, r):
+    if x < x0 or x > x1 or y < y0 or y > y1:
+        return False
+    dx = max(x0 + r - x, 0, x - (x1 - r))
+    dy = max(y0 + r - y, 0, y - (y1 - r))
+    return dx * dx + dy * dy <= r * r + 0.6
+
+
+def build_car(shape, opts):
+    """Retorna grade [z][y][x] com (material, cor) ou None.
+    material: 'paint' (cor = tom de cinza) ou 'detail' (cor fixa)."""
+    s = SHAPES[shape]
+    L, Wd = s["length"], s["width"]
+    ox = (LW - L) // 2
+    oy = (LH - Wd) // 2
+    X0, X1 = ox, ox + L - 1
+    Y0, Y1 = oy, oy + Wd - 1
+    cy = (Y0 + Y1) / 2.0
+    zb0, zb1 = s["body_z"]
+    wr, ww = s["wheel_r"], s["wheel_w"]
+    axles = [ox + s["front_axle"], ox + s["rear_axle"]]
+    wz = wr  # centro da roda (altura)
+    hood_x = ox + s["hood_start"]
+    trunk_x = ox + s["trunk_end"]
+    cb0, cb1 = ox + s["cabin_bottom"][0], ox + s["cabin_bottom"][1]
+    ct0, ct1 = ox + s["cabin_top"][0], ox + s["cabin_top"][1]
+    roof_z = s["roof_z"]
+    ins0, ins1 = s["cab_inset"]
+    grid = [[[None] * LW for _ in range(LH)] for _ in range(NZ)]
+
+    def put(z, y, x, mat, col):
+        if 0 <= z < NZ and 0 <= y < LH and 0 <= x < LW:
+            grid[z][y][x] = (mat, col)
+
+    # ---- rodas
+    for ax in axles:
+        for z in range(0, 2 * wr + 1):
+            for x in range(ax - wr - 1, ax + wr + 2):
+                d2 = (x - ax) ** 2 + (z - wz) ** 2
+                if d2 > wr * wr + 1:
+                    continue
+                for y in list(range(Y0 - 1, Y0 - 1 + ww)) + list(range(Y1 + 2 - ww, Y1 + 2)):
+                    outer = y in (Y0 - 1, Y1 + 1)
+                    c = TIRE if not outer else TIRE_SIDE
+                    if outer and d2 <= (wr - 2) ** 2:
+                        c = opts.get("rim", RIM)
+                        if d2 <= 1:
+                            c = HUB
+                        elif (x - ax + z - wz) % 3 == 0:
+                            c = RIM_DARK  # raios
+                    put(z, y, x, "detail", c)
+
+    # ---- carroceria baixa
+    for z in range(zb0, zb1 + 1):
+        t = (z - zb0) / max(1, zb1 - zb0)
+        inset = 1 if z == zb0 else 0
+        for y in range(LH):
+            for x in range(LW):
+                if not rounded_in(x, y, X0 + inset, Y0 + inset, X1 - inset, Y1 - inset, s["corner"]):
+                    continue
+                # caixa de roda
+                arch = False
+                for ax in axles:
+                    if (x - ax) ** 2 + (z - wz) ** 2 <= (wr + 1.5) ** 2 and (y <= Y0 + ww or y >= Y1 - ww):
+                        arch = True
+                if arch:
+                    continue
+                edge_x = x in (X0 + inset, X1 - inset) or not rounded_in(x + 1, y, X0, Y0, X1, Y1, s["corner"]) \
+                    or not rounded_in(x - 1, y, X0, Y0, X1, Y1, s["corner"])
+                side = y in (Y0 + inset, Y1 - inset) or not rounded_in(x, y + 1, X0, Y0, X1, Y1, s["corner"]) \
+                    or not rounded_in(x, y - 1, X0, Y0, X1, Y1, s["corner"])
+                g = 0.72 + 0.22 * t
+                mat, col = "paint", g
+                # para-choques
+                if z <= zb0 + 3 and (x <= X0 + 1 or x >= X1 - 1):
+                    mat, col = "detail", BUMPER
+                    if z == zb0 + 3:
+                        mat, col = "detail", shade(BUMPER, 1.3)
+                # frente: grade, farois
+                if x >= X1 - 1 and zb0 + 4 <= z <= zb1 - 2:
+                    if abs(y - cy) <= Wd * 0.18:
+                        mat, col = "detail", GRILLE if (z % 2) else shade(CHROME, 0.8)
+                    elif Y0 + 2 <= y <= Y0 + 6 or Y1 - 6 <= y <= Y1 - 2:
+                        if z >= zb1 - 5:
+                            mat, col = "detail", HEAD_HI if (y in (Y0 + 3, Y1 - 3) and z == zb1 - 3) else HEAD
+                # traseira: lanternas e placa
+                if x <= X0 + 1 and zb0 + 4 <= z <= zb1 - 2:
+                    if Y0 + 2 <= y <= Y0 + 6 or Y1 - 6 <= y <= Y1 - 2:
+                        if z >= zb1 - 5:
+                            mat, col = "detail", TAIL_HI if z == zb1 - 3 and y in (Y0 + 3, Y1 - 3) else TAIL
+                    elif abs(y - cy) <= 3 and zb0 + 4 <= z <= zb0 + 6:
+                        mat, col = "detail", PLATE if z != zb0 + 5 or (y % 2) else PLATE_TXT
+                # escapamento
+                if x <= X0 and z == zb0 + 1 and y in (Y1 - 6, Y1 - 5):
+                    mat, col = "detail", EXHAUST
+                # frisos e portas nas laterais
+                if side and mat == "paint":
+                    if z == zb0 + 5 and opts.get("friso", True):
+                        mat, col = "detail", shade(CHROME, 0.75)
+                    elif x in (cb0 + 2, (cb0 + cb1) // 2 + 1) and z >= zb0 + 2:
+                        col = g * 0.62  # vao da porta
+                    elif x == (cb0 + cb1) // 2 - 3 and z == zb1 - 2:
+                        mat, col = "detail", CHROME  # macaneta
+                    else:
+                        col = g * 0.86
+                    door = opts.get("odd_door")
+                    if door and cb0 + 3 <= x <= (cb0 + cb1) // 2 and y <= Y0 + 1 and mat == "paint":
+                        mat, col = "detail", shade(door, 0.75 + 0.25 * t)
+                    if opts.get("rust") and z <= zb0 + 3 and (x * 7 + y * 3) % 11 == 0:
+                        mat, col = "detail", RUST
+                elif edge_x and mat == "paint":
+                    col = g * 0.9
+                put(z, y, x, mat, col)
+
+    # ---- capo e porta-malas (superficie de cima da carroceria)
+    zt = zb1
+    for y in range(LH):
+        for x in range(LW):
+            if grid[zt][y][x] is None or grid[zt][y][x][0] != "paint":
+                continue
+            c = 1.0
+            if x >= hood_x:
+                # vinco do capo
+                if abs(y - cy) in (Wd * 0.22 // 1,):
+                    c = 0.9
+                if opts.get("scoop") and abs(y - cy) <= 3 and hood_x + 4 <= x <= hood_x + 9:
+                    put(zt + 1, y, x, "detail", GRILLE if x == hood_x + 9 else BUMPER)
+            if x <= trunk_x and x == trunk_x:
+                c = 0.82
+            grid[zt][y][x] = ("paint", c)
+    # capo sobe ate a cabine
+    for k in range(1, s["hood_slope"] + 1):
+        for y in range(LH):
+            for x in range(cb1 - 2, hood_x + 6 - 4 * k):
+                if grid[zt][y][x] and grid[zt][y][x][0] == "paint" and Y0 + 1 <= y <= Y1 - 1:
+                    put(zt + k, y, x, "paint", 0.96)
+
+    # ---- cabine (vidros e colunas) afunilando ate o teto
+    nz = roof_z - zt
+    for k in range(1, nz + 1):
+        z = zt + k
+        t = k / nz
+        xa = round(cb0 + (ct0 - cb0) * t)
+        xb = round(cb1 + (ct1 - cb1) * t)
+        ya = round(Y0 + ins0 + (ins1 - ins0) * t)
+        yb = round(Y1 - ins0 - (ins1 - ins0) * t)
+        mid = (xa + xb) // 2
+        for y in range(ya, yb + 1):
+            for x in range(xa, xb + 1):
+                edge_y = y in (ya, yb)
+                edge_x = x in (xa, xb)
+                if z == roof_z:
+                    put(z, y, x, "paint", 1.05 if not (edge_x or edge_y) else 0.9)
+                    continue
+                if not (edge_x or edge_y):
+                    # interior visto pelos vidros
+                    if k <= 2:
+                        put(z, y, x, "detail", SEAT if (x in (mid - 3, mid + 3) and abs(y - cy) > 2) else INTERIOR)
+                    continue
+                pillar = x in (xa, xa + 1, mid, xb - 1, xb) and edge_y
+                if edge_x and (y in (ya, yb)):
+                    pillar = True
+                if pillar:
+                    put(z, y, x, "paint", 0.8)
+                else:
+                    col = GLASS
+                    if x == xb and k >= nz - 2:
+                        col = GLASS_TOP
+                    if edge_y and (x - 2 * k) % 11 == 0:
+                        col = GLASS_HI  # reflexo diagonal
+                    if x == xb and abs(y - cy) > 3 and (y - k) % 9 == 0:
+                        col = GLASS_HI
+                    put(z, y, x, "detail", col)
+    # teto: detalhes
+    zr = roof_z
+    if opts.get("rack"):
+        for x in range(ct0 + 1, ct1):
+            for y in (Y0 + ins1 + 1, Y1 - ins1 - 1):
+                put(zr + 1, y, x, "detail", BUMPER)
+    # retrovisores
+    for y in (Y0 - 1, Y1 + 1):
+        for z in (zt + 1, zt + 2):
+            put(z, y, cb1 - 1, "paint", 0.85)
+            put(z, y, cb1 - 2, "paint", 0.85)
+    # aerofolio
+    if opts.get("spoiler"):
+        for y in range(Y0 + 1, Y1):
+            put(zt + 3, y, X0 + 1, "paint", 1.0)
+            put(zt + 3, y, X0 + 2, "paint", 1.0)
+        for y in (Y0 + 4, Y1 - 4):
+            put(zt + 1, y, X0 + 2, "detail", BUMPER)
+            put(zt + 2, y, X0 + 2, "detail", BUMPER)
+    # faixas de corrida (pintura de fabrica do rival)
+    if opts.get("stripe"):
+        sc = opts["stripe"]
+        for z in range(NZ):
+            for y in range(LH):
+                for x in range(LW):
+                    v = grid[z][y][x]
+                    if v and v[0] == "paint" and abs(y - cy) <= 2 and abs(y - cy) >= 1:
+                        above = z + 1 < NZ and grid[z + 1][y][x] is not None
+                        if not above:
+                            grid[z][y][x] = ("detail", shade(sc, min(1.0, v[1] + 0.05)))
+    return grid
+
+
+def topmost_light(grid):
+    """Clareia superficies de cima (sem voxel acima): da volume na vista 3/4."""
+    for z in range(NZ - 1):
+        for y in range(LH):
+            for x in range(LW):
+                v = grid[z][y][x]
+                if v and v[0] == "paint" and grid[z + 1][y][x] is None:
+                    grid[z][y][x] = ("paint", min(1.1, v[1] + 0.08))
+
+
+def to_sheets(grid):
+    paint = Image.new("RGBA", (LW * NZ, LH), (0, 0, 0, 0))
+    detail = Image.new("RGBA", (LW * NZ, LH), (0, 0, 0, 0))
+    pp, dp = paint.load(), detail.load()
+    for z in range(NZ):
+        for y in range(LH):
+            for x in range(LW):
+                v = grid[z][y][x]
+                if v is None:
+                    continue
+                if v[0] == "paint":
+                    g = max(0, min(255, int(v[1] * 230)))
+                    pp[z * LW + x, y] = (g, g, g, 255)
+                else:
+                    dp[z * LW + x, y] = v[1]
+    return paint, detail
+
+
+CARS = {
+    "brasinha": ("hatch", {"odd_door": PRIMER, "rust": True, "rim": hx("8d8f99")}),
+    "rival_azul": ("seda", {"stripe": hx("ffffff"), "rim": hx("e6e8f0")}),
+    "rival_amarelo": ("compacto", {"rack": True, "rim": hx("2f2c3a")}),
+    "rival_roxo": ("cupe", {"spoiler": True, "scoop": True, "stripe": hx("ff2d86"), "rim": hx("ffd166"),
+                            "friso": False}),
+}
+
+
+def main():
+    out = os.path.join(ROOT, "assets/car")
+    os.makedirs(out, exist_ok=True)
+    meta = {}
+    for cid, (shape, opts) in CARS.items():
+        grid = build_car(shape, opts)
+        topmost_light(grid)
+        paint, detail = to_sheets(grid)
+        paint.save(os.path.join(out, f"{cid}_paint.png"))
+        detail.save(os.path.join(out, f"{cid}_detail.png"))
+        meta[cid] = {"shape": shape, "layers": NZ, "layer_w": LW, "layer_h": LH}
+        # previa composta (para conferir)
+    with open(os.path.join(out, "cars.json"), "w") as f:
+        json.dump(meta, f, indent=1)
+    print("carros:", ", ".join(CARS))
+
+
+if __name__ == "__main__":
+    main()

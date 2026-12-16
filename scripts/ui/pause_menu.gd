@@ -11,7 +11,8 @@ var _first: Button
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	root = Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.size = Game.UI_SIZE
+	scale = Vector2(Game.UI_SCALE, Game.UI_SCALE)
 	root.theme = _make_theme()
 	root.visible = false
 	add_child(root)
@@ -40,7 +41,9 @@ func _ready() -> void:
 		abort_requested.emit()
 		_close())
 	_button(box, "TELA CHEIA", Game.toggle_fullscreen)
-	_button(box, "SAIR DO JOGO", func() -> void: get_tree().quit())
+	_button(box, "SAIR DO JOGO", func() -> void:
+		Game.save_game()
+		get_tree().quit())
 
 
 func _make_theme() -> Theme:

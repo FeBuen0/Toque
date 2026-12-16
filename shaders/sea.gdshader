@@ -10,7 +10,7 @@ uniform vec2 size = vec2(2560.0, 168.0);
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 void fragment() {
-	vec2 px = floor(UV * size);
+	vec2 px = floor(UV * size * 2.0) * 0.5; // meio pixel (tela em 2x)
 	float depth = px.y / size.y;
 	float t = TIME;
 	// ondas horizontais

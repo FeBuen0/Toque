@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dt8qtioavng65"
-path="res://.godot/imported/brasinha.png-1af4dfd2bbab6a679dff73353df6b44b.ctex"
+uid="uid://bv8upcyg4ta6r"
+path="res://.godot/imported/brasinha_paint.png-223cf92faf90d1966aea5621b05b6146.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/car/brasinha.png"
-dest_files=["res://.godot/imported/brasinha.png-1af4dfd2bbab6a679dff73353df6b44b.ctex"]
+source_file="res://assets/car/brasinha_paint.png"
+dest_files=["res://.godot/imported/brasinha_paint.png-223cf92faf90d1966aea5621b05b6146.ctex"]
 
 [params]
 

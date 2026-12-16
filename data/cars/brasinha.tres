@@ -1,14 +1,13 @@
-[gd_resource type="Resource" script_class="CarStats" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="CarStats" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/car/car_stats.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/car/brasinha.png" id="2"]
 
 [resource]
 script = ExtResource("1")
 display_name = "Brasinha 1.0"
 description = "Hatch velho, 1.0, porta de outra cor. Fraco, mas valente. O conserto dele e sempre de graca."
-sheet = ExtResource("2")
-layers = 11
+art_id = "brasinha"
+layers = 24
 top_speed_kmh = 142.0
 engine_accel = 70.0
 rolling_drag = 0.05

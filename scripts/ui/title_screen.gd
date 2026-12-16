@@ -11,7 +11,8 @@ var _leaving := false
 
 func _ready() -> void:
 	root = Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.size = Game.UI_SIZE
+	scale = Vector2(Game.UI_SCALE, Game.UI_SCALE)
 	root.theme = Game.theme
 	add_child(root)
 
@@ -46,7 +47,7 @@ func _ready() -> void:
 	title.size = Vector2(480, 80)
 	root.add_child(title)
 
-	var sub := _small("ETAPA 2  -  CORRIDA DE RUA", Vector2(0, 136), Color("ffd166"))
+	var sub := _small("ETAPA 3  -  OFICINA", Vector2(0, 136), Color("ffd166"))
 	sub.add_theme_font_size_override("font_size", 8)
 	_small("Vila Toque, Brasil  -  fim de tarde", Vector2(0, 150), Color("fff3e0"))
 	press = _small("APERTE ENTER PARA DIRIGIR", Vector2(0, 196), Color("fff3e0"))

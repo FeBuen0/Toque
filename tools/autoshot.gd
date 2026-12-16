@@ -29,7 +29,7 @@ func _shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	var big := img.duplicate()
-	big.resize(img.get_width() * 3, img.get_height() * 3, Image.INTERPOLATE_NEAREST)
+	big.resize(img.get_width() * 2, img.get_height() * 2, Image.INTERPOLATE_NEAREST)
 	big.save_png(out_dir.path_join(name + ".png"))
 	print("shot ", name)
 
@@ -72,6 +72,64 @@ func _physics_process(dt: float) -> void:
 				var title := world.get_node("Title")
 				title._leaving = true
 				title.started.emit()
+				_step = 10
+				_e0 = _t
+		10:
+			# carro na frente da oficina (ver arte nova de perto)
+			if e < 0.05:
+				_place(Vector2(1150, 1640), 0.3, 0.0)
+			if _once("oficina_fora", e > 0.8):
+				_shot("02_oficina_fora")
+			if e > 1.0:
+				# poste: passa por cima a 80 km/h, nao pode parar o carro
+				_place(Vector2(1120, 576), 0.0, 80.0)
+				_step = 11
+				_e0 = _t
+		11:
+			_press("acelerar", e < 1.0)
+			if _once("poste", e > 0.75):
+				_shot("03_poste_caido")
+				print("poste: vel depois %.0f km/h, lataria %.2f" % [car.speed_kmh(), car.part_health("lataria")])
+			if e > 1.0:
+				_press("acelerar", false)
+				# parede: bate de frente no mercado a 100 km/h
+				Game.repair_all()
+				_place(Vector2(1300, 640), -PI / 2, 100.0)
+				_step = 12
+				_e0 = _t
+		12:
+			if _once("parede", e > 0.9):
+				var cs := ""
+				for k in Game.condition:
+					cs += "%s=%.2f " % [k, Game.condition[k]]
+				print("parede: vel %.0f km/h  %s" % [car.speed_kmh(), cs])
+				_shot("04_batida_parede")
+			if e > 1.2:
+				Game.money = 12000
+				world.open_garage()
+				_step = 13
+				_e0 = _t
+		13:
+			var gm = world.garage_menu
+			if _once("garagem", e > 0.5):
+				_shot("05_oficina")
+			if _once("garagem_turbo", e > 0.8):
+				gm.cursor = 4
+				gm._accept()  # abre o slot "Turbo"
+				gm.slot_cursor = 1
+			if _once("garagem_turbo_shot", e > 1.2):
+				_shot("06_oficina_turbo")
+			if _once("garagem_compra", e > 1.4):
+				gm._accept()  # compra turbo pequeno (sem pistao forjado)
+				print("turbo: dinheiro %d faults %s pm %.2f" % [Game.money, str(car.faults), car.stats.get_meta("power_mult")])
+			if e > 1.8:
+				Game.installed = {}
+				Game.owned = []
+				gm.mode = 0
+				gm.cursor = 0
+				gm._accept()  # conserta
+				gm._close()
+				print("depois do conserto: motor %.2f lataria %.2f" % [Game.condition["motor"], Game.condition["lataria"]])
 				_step = 1
 				_e0 = _t
 		1:
@@ -89,7 +147,7 @@ func _physics_process(dt: float) -> void:
 				car.driver = d
 				_press("freio_de_mao", false)
 			if _once("rot", e > 1.4):
-				_shot("02_drift_rotatoria")
+				_shot("07_drift_rotatoria")
 			if e > 1.0 and e < 5.0:
 				set_meta("vsum", float(get_meta("vsum", 0.0)) + car.speed_kmh() * dt)
 				if car.drifting:
@@ -104,14 +162,14 @@ func _physics_process(dt: float) -> void:
 			if e < 0.05:
 				_place(Vector2(600, 1100), -PI / 2, 40.0)
 			if _once("bairro", e > 0.8):
-				_shot("03_bairro")
+				_shot("08_bairro")
 			if e > 1.0:
-				_place(Vector2(1180, 1640), 0.0, 0.0)
+				_place(Vector2(1260, 1640), 0.0, 0.0)
 				_step = 3
 				_e0 = _t
 		3:
 			if _once("marcador", e > 0.6):
-				_shot("04_marcador_corrida")
+				_shot("09_marcador_corrida")
 			if e > 0.8:
 				world.race.start_race()
 				# jogador no piloto automatico (linha principal, sem atalhos)
@@ -124,11 +182,11 @@ func _physics_process(dt: float) -> void:
 				_e0 = _t
 		4:
 			if _once("largada", e > 1.6):
-				_shot("05_largada")
+				_shot("10_largada")
 			if _once("corrida", e > 12.0):
-				_shot("06_corrida")
+				_shot("11_corrida")
 			if _once("corrida2", e > 30.0):
-				_shot("07_corrida2")
+				_shot("12_corrida2")
 			if int(e) % 10 == 0 and _once("log%d" % int(e), true):
 				var s := ""
 				for r in world.race.standings():
@@ -144,6 +202,6 @@ func _physics_process(dt: float) -> void:
 				get_tree().quit()
 		5:
 			if _once("res", e > 0.3):
-				_shot("08_resultado")
+				_shot("13_resultado")
 			if e > 0.8:
 				get_tree().quit()

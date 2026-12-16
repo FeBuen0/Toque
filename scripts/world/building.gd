@@ -25,7 +25,8 @@ func setup(tex: Texture2D, data: Dictionary, physics_parent: Node) -> void:
 	var r: Array = data["region"]
 	sprite.region_rect = Rect2(r[0], r[1], r[2], r[3])
 	sprite.centered = false
-	sprite.offset = Vector2(0, -(dv + hv))
+	sprite.scale = Vector2.ONE * Game.ART_SCALE  # atlas em 2x
+	sprite.offset = Vector2(0, -(dv + hv) / Game.ART_SCALE)
 	add_child(sprite)
 	var body := StaticBody2D.new()
 	body.position = base

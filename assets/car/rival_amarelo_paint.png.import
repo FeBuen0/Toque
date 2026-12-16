@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dld8mi25kwrr5"
-path="res://.godot/imported/rival_azul.png-5323323512e2365cf864c12b4a93972c.ctex"
+uid="uid://cr7kj4sk6gakw"
+path="res://.godot/imported/rival_amarelo_paint.png-1239e001d622f67172dbace8e5178f79.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/car/rival_azul.png"
-dest_files=["res://.godot/imported/rival_azul.png-5323323512e2365cf864c12b4a93972c.ctex"]
+source_file="res://assets/car/rival_amarelo_paint.png"
+dest_files=["res://.godot/imported/rival_amarelo_paint.png-1239e001d622f67172dbace8e5178f79.ctex"]
 
 [params]
 

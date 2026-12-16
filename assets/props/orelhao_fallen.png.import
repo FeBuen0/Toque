@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ch50skb31cdkb"
-path="res://.godot/imported/rival_roxo.png-3ecd0619a8c33ad468ea99e00298876c.ctex"
+uid="uid://bch1c6ev666g3"
+path="res://.godot/imported/orelhao_fallen.png-8c28fefb66108bdf954599d0872410bf.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/car/rival_roxo.png"
-dest_files=["res://.godot/imported/rival_roxo.png-3ecd0619a8c33ad468ea99e00298876c.ctex"]
+source_file="res://assets/props/orelhao_fallen.png"
+dest_files=["res://.godot/imported/orelhao_fallen.png-8c28fefb66108bdf954599d0872410bf.ctex"]
 
 [params]
 

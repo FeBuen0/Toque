@@ -5,7 +5,22 @@ Achar carros destruídos, consertar, tunar e correr. Começando pelo Brasil.
 
 Feito em **Godot 4.8** (renderizador Compatibility: roda em PC fraco e, mais tarde, no celular).
 
-## Etapa 2: corrida de rua (esta versão)
+## Etapa 3: oficina, batidas e gráficos em dobro (esta versão)
+
+- **Gráficos em 2x**: o jogo agora roda em 960x540 (antes 480x270). Carros, prédios, chão e objetos foram redesenhados com o dobro de pixels.
+- **Carros novos em voxel** (24 camadas de sprite stacking): lataria pintada separada dos detalhes (vidro, rodas, faróis, frisos), pronta para pintura e peças visíveis na Etapa 4.
+- **Oficina Toque**, na orla, ao lado de onde você começa. Pare no anel **OFICINA** e aperte ENTER:
+  - 11 tipos de peça (admissão, escape, preparação, turbo, pistões, radiador, câmbio, embreagem, suspensão, pneus, freios), de R$ 450 a R$ 24.000.
+  - Mostra antes de comprar quanto muda: potência, velocidade máxima, 0-100, aderência, freio e troca de marcha.
+  - **Peça incompatível dá defeito**: turbo sem pistão forjado bate pino (falha e gasta o motor); estágio 3 ou turbo grande sem radiador reforçado superaquece e entra em modo de segurança; muita potência sem embreagem reforçada faz a embreagem patinar.
+  - Peças compradas ficam suas: trocar de volta é grátis.
+  - **Conserto**: o Brasinha conserta de graça.
+- **Dano por peça**: motor, câmbio, suspensão, pneus, freios e lataria. Depende de onde bate (de frente estraga motor, de lado a suspensão...). Pneu gasta no drift, freio gasta freando. Motor ruim solta fumaça e falha; suspensão torta puxa para um lado; câmbio ruim troca devagar e escapa marcha.
+- **Batidas**: postes, orelhões, bancos, pneus e bombas de gasolina caem quando você passa (o carro só perde um pouco de velocidade). Só parede e prédio param o carro.
+- **Drift bem feito dá boost** (chama no escapamento). Ré engata na hora.
+- **Save automático** (dinheiro, peças, estado do carro), ao sair da oficina, ao terminar corrida e ao fechar o jogo.
+
+## Etapa 2: corrida de rua
 
 - **Circuito da Vila**: 3 voltas pelo bairro e pela orla, largada com semáforo, checkpoints, posição, tempo e minimapa.
 - **3 rivais CPU**, cada um com carro e estilo próprios (sem IA externa):
@@ -13,7 +28,7 @@ Feito em **Godot 4.8** (renderizador Compatibility: roda em PC fraco e, mais tar
   - Lia Atalho, *Vespa Amarela*: carro modesto, mas conhece o atalho do posto e o do mercado.
   - Kiko Drift, *Roxinho GT*: entra de lado nas curvas, corta pela trilha da praça, erra mais.
 - **Atalhos**: pelo posto, pelo estacionamento do mercado (cuidado com os cones) e pela trilha de terra da praça.
-- **Prêmio**: 1º R$ 1.500, 2º R$ 800, 3º R$ 400. O dinheiro fica guardado (ainda sem save em disco).
+- **Prêmio**: 1º R$ 1.500, 2º R$ 800, 3º R$ 400. O dinheiro fica guardado.
 - Para correr: pare no anel **CORRIDA** da orla e aperte ENTER. R volta pro último checkpoint. ESC tem "abandonar corrida".
 - Ajustes pedidos depois da Etapa 1: câmera mais na diagonal, carro mais leve e ágil, troca de marcha mais suave, drift que mantém o embalo (dá pra contornar a rotatória de lado).
 
@@ -37,6 +52,7 @@ Feito em **Godot 4.8** (renderizador Compatibility: roda em PC fraco e, mais tar
 | Buzina | H | X |
 | Voltar pro início | R | Y |
 | Pausa | Esc / P | Start |
+| Entrar na oficina / começar corrida | Enter | A |
 | Tela cheia | F11 | |
 
 ## Como rodar
@@ -51,8 +67,9 @@ assets/        arte gerada (chão, prédios, props, carros, efeitos) e fontes
 data/cars/     ficha técnica de cada carro (CarStats .tres)
 scenes/        main.tscn (mundo) e car.tscn (carro reutilizável, também para CPUs)
 scripts/
-  autoload/    Game: controles, fontes, dinheiro/recordes (cresce nas próximas etapas)
+  autoload/    Game: controles, fontes, dinheiro, garagem e save
   car/         física (car.gd), ficha (car_stats.gd), desenho em sprite stacking
+  garage/      catálogo de peças e regras (parts.gd), tela da oficina
   race/        corrida (race.gd) e pilotos CPU (cpu_driver.gd)
   audio/       som procedural do carro
   world/       montagem do bairro, prédios, câmera, marcas de pneu, objetos empurráveis
@@ -64,7 +81,7 @@ tools/         gerador da arte, bancada de testes do carro, screenshots automát
 ### Ferramentas
 
 ```bash
-# Regerar toda a pixel art e o mapa (Python 3 + Pillow + numpy)
+# Regerar toda a pixel art e o mapa (Python 3 + Pillow + numpy); os carros vêm de tools/gen_cars.py
 python3 tools/gen_assets.py
 
 # Bancada: mede 0-100, velocidade final e frenagem
@@ -80,8 +97,8 @@ godot --headless --export-release "Windows Desktop" build/windows/Toque.exe
 ## Roteiro
 
 1. **Sentir o carro** ✅
-2. **Corrida contra 3 CPUs, atalhos e prêmio em dinheiro** ✅ (esta etapa)
-3. Garagem/oficina: peças, compatibilidade, dano por batida
+2. **Corrida contra 3 CPUs, atalhos e prêmio em dinheiro** ✅
+3. **Garagem/oficina: peças, compatibilidade, dano por batida** ✅ (esta etapa)
 4. Visual: pintura, adesivos, grafite, desenho livre, rodas, kits
 5. Ferro-velho e corridas valendo o carro
 6. Progressão, dificuldade e chefões

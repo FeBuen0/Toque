@@ -1,0 +1,26 @@
+{
+ "brasinha": {
+  "shape": "hatch",
+  "layers": 24,
+  "layer_w": 64,
+  "layer_h": 36
+ },
+ "rival_azul": {
+  "shape": "seda",
+  "layers": 24,
+  "layer_w": 64,
+  "layer_h": 36
+ },
+ "rival_amarelo": {
+  "shape": "compacto",
+  "layers": 24,
+  "layer_w": 64,
+  "layer_h": 36
+ },
+ "rival_roxo": {
+  "shape": "cupe",
+  "layers": 24,
+  "layer_w": 64,
+  "layer_h": 36
+ }
+}

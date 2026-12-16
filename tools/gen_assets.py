@@ -333,165 +333,386 @@ def add_prop(kind, x, y, **kw):
 
 
 # --- desenho de fachadas -------------------------------------------------
-def draw_window(dr, x, y, w, h, lit=False, frame=hx("f4ead8")):
-    dr.rectangle([x - 1, y - 1, x + w, y + h], fill=frame)
-    glass = hx("ffcf6e") if lit else hx("3a4f8a")
-    dr.rectangle([x, y, x + w - 1, y + h - 1], fill=glass)
-    if not lit:
-        dr.line([x, y, x + min(2, w - 1), y], fill=hx("8fb8ff"))
+def draw_window(dr, x, y, w, h, lit=False, frame=hx("f4ead8"), bars=False, curtain=None, ac=False):
+    """Janela em resolucao 2x: moldura, vidro com reflexo, travessa, peitoril."""
+    dr.rectangle([x - 2, y - 2, x + w + 1, y + h + 1], fill=frame)
+    dr.rectangle([x - 2, y + h + 1, x + w + 1, y + h + 2], fill=shade(frame, 1.1))  # peitoril
+    dr.line([x - 1, y + h + 3, x + w, y + h + 3], fill=(30, 15, 45, 110))          # sombra do peitoril
+    if lit:
+        for yy in range(h):
+            dr.line([x, y + yy, x + w - 1, y + yy], fill=mix(hx("ffe39a"), hx("ffad4d"), yy / max(1, h - 1)))
+        if curtain:
+            dr.rectangle([x, y, x + 2, y + h - 1], fill=curtain)
+            dr.rectangle([x + w - 3, y, x + w - 1, y + h - 1], fill=shade(curtain, 0.85))
     else:
-        dr.line([x, y + h - 1, x + w - 1, y + h - 1], fill=hx("ffa94d"))
-    if w >= 6:
-        dr.line([x + w // 2, y, x + w // 2, y + h - 1], fill=frame)
+        for yy in range(h):
+            dr.line([x, y + yy, x + w - 1, y + yy], fill=mix(hx("2f4478"), hx("4b66a8"), yy / max(1, h - 1)))
+        for k in range(min(w, h)):  # reflexo diagonal
+            if k < 4:
+                dr.point((x + 1 + k, y + h - 2 - k * 2), fill=hx("9cc4ff"))
+    dr.line([x + w // 2, y, x + w // 2, y + h - 1], fill=frame)
+    dr.line([x, y + h // 2, x + w - 1, y + h // 2], fill=frame)
+    if bars:  # grade de ferro (bem brasileiro)
+        for xx in range(x, x + w, 3):
+            dr.line([xx, y - 1, xx, y + h], fill=hx("2b2836"))
+        dr.line([x - 1, y + 2, x + w, y + 2], fill=hx("2b2836"))
+    if ac:  # ar-condicionado embaixo
+        ay = y + h + 5
+        dr.rectangle([x, ay, x + w - 1, ay + 5], fill=hx("e8e4dc"))
+        dr.rectangle([x, ay + 4, x + w - 1, ay + 5], fill=hx("b7b0a8"))
+        for xx in range(x + 1, x + w - 1, 2):
+            dr.point((xx, ay + 2), fill=hx("9a948c"))
+        dr.line([x + 2, ay + 6, x + 2, ay + 9], fill=(60, 80, 120, 140))  # pinga
 
 
 def draw_house(w, d, h, kind="house", wall=None):
-    d = max(8, round(d * VIEW_K))   # profundidade do telhado na tela
-    h = round(h * HEIGHT_S)         # altura da fachada na tela
-    img = Image.new("RGBA", (w, d + h), (0, 0, 0, 0))
+    """Casa/predio na vista 3/4, desenhado em 2x (mais pixels = mais detalhe).
+    w, d, h em unidades do mundo; a imagem sai com o dobro do tamanho."""
+    dv = max(8, round(d * VIEW_K))   # profundidade do telhado na tela (unid. do mundo)
+    hv = round(h * HEIGHT_S)         # altura da fachada na tela
+    W2, D, Hh = w * 2, dv * 2, hv * 2
+    img = Image.new("RGBA", (W2, D + Hh), (0, 0, 0, 0))
     dr = ImageDraw.Draw(img)
     wall = wall or hx(rng.choice(WALLS))
     brick = kind == "house" and rng.random() < 0.18
     if brick:
         wall = hx("c8643c")
     flat = kind in ("predio", "shop") or brick or rng.random() < 0.4
-    # fachada (parede sul) com gradiente quente
-    for yy_ in range(h):
-        t = yy_ / max(1, h - 1)
-        c = shade(wall, 1.08 - 0.22 * t)
-        dr.line([0, d + yy_, w - 1, d + yy_], fill=c)
+    frame = hx(rng.choice(["f4ead8", "ffffff", "e9dcc0", "6b4a3a"])) if kind != "predio" else hx("f4ead8")
+    curtain_cols = [hx("ff8fab"), hx("9be7c4"), hx("ffd166"), hx("bfa2ff"), hx("ff9f6b")]
+    # ---- fachada com gradiente quente e textura de reboco
+    for yy in range(Hh):
+        t = yy / max(1, Hh - 1)
+        dr.line([0, D + yy, W2 - 1, D + yy], fill=shade(wall, 1.08 - 0.22 * t))
+    arr = np.asarray(img).copy()
+    nz = noise_tex(W2, Hh, 1, 0.07)
+    for c in range(3):
+        arr[D:, :, c] = np.clip(arr[D:, :, c] * nz, 0, 255).astype(np.uint8)
+    img = Image.fromarray(arr)
+    dr = ImageDraw.Draw(img)
     if brick:
-        for yy_ in range(d, d + h, 3):
-            dr.line([0, yy_, w - 1, yy_], fill=hx("a64f30"))
-            off = 0 if ((yy_ - d) // 3) % 2 == 0 else 3
-            for xx_ in range(off, w, 6):
-                dr.point((xx_, yy_ + 1), fill=hx("a64f30"))
-    dr.line([0, d + h - 2, w - 1, d + h - 2], fill=shade(wall, 0.65))
-    dr.line([0, d + h - 1, w - 1, d + h - 1], fill=shade(wall, 0.5))
-    dr.line([0, d, 0, d + h - 1], fill=shade(wall, 1.15))
-    dr.line([w - 1, d, w - 1, d + h - 1], fill=shade(wall, 0.75))
-    floors = max(1, (h - 4) // 16) if kind != "predio" else max(2, (h - 6) // 13)
-    fh = (h - 3) / floors
+        mortar = hx("a64f30")
+        for yy in range(D, D + Hh, 4):
+            dr.line([0, yy, W2 - 1, yy], fill=mortar)
+            off = 0 if ((yy - D) // 4) % 2 == 0 else 4
+            for xx in range(off, W2, 8):
+                dr.line([xx, yy, xx, yy + 3], fill=mortar)
+            for xx in range(off + 2, W2, 8):  # tijolo com brilho
+                dr.point((xx, yy + 1), fill=shade(wall, 1.15))
+    else:
+        for _ in range(rng.randint(0, 3)):  # rachaduras no reboco
+            cx_, cy_ = rng.randint(4, W2 - 5), rng.randint(D + 6, D + Hh - 8)
+            for _k in range(rng.randint(4, 8)):
+                nx_, ny_ = cx_ + rng.randint(-2, 2), cy_ + rng.randint(1, 3)
+                dr.line([cx_, cy_, nx_, ny_], fill=shade(wall, 0.72))
+                cx_, cy_ = nx_, ny_
+    # cimalha no topo, rodape embaixo, quinas
+    dr.rectangle([0, D, W2 - 1, D + 2], fill=shade(wall, 1.18))
+    dr.rectangle([0, D + Hh - 5, W2 - 1, D + Hh - 3], fill=shade(wall, 0.62))
+    dr.rectangle([0, D + Hh - 2, W2 - 1, D + Hh - 1], fill=shade(wall, 0.45))
+    dr.line([0, D, 0, D + Hh - 1], fill=shade(wall, 1.2))
+    dr.line([1, D, 1, D + Hh - 1], fill=shade(wall, 1.1))
+    dr.line([W2 - 1, D, W2 - 1, D + Hh - 1], fill=shade(wall, 0.7))
+    dr.line([W2 - 2, D, W2 - 2, D + Hh - 1], fill=shade(wall, 0.82))
+
+    floors = max(1, (hv - 4) // 16) if kind != "predio" else max(2, (hv - 6) // 13)
+    fh = (Hh - 6) / floors
     for f in range(floors):
-        fy = d + int(h - 3 - (f + 1) * fh) + 3
+        fy = D + int(Hh - 6 - (f + 1) * fh) + 6
         if kind == "predio":
-            cols = max(2, (w - 6) // 10)
-            gap = (w - 4) / cols
+            cols = max(2, (W2 - 12) // 20)
+            gap = (W2 - 8) / cols
+            dr.line([2, fy, W2 - 3, fy], fill=shade(wall, 0.85))  # laje do andar
             for cc in range(cols):
-                wx = int(3 + cc * gap + (gap - 6) / 2)
-                draw_window(dr, wx, fy + 2, 6, 6, lit=rng.random() < 0.3)
-            if f > 0:
-                dr.line([2, fy + 9, w - 3, fy + 9], fill=shade(wall, 0.55))  # varandas
-                for xx_ in range(3, w - 3, 2):
-                    dr.point((xx_, fy + 8), fill=shade(wall, 0.7))
+                wx = int(6 + cc * gap + (gap - 12) / 2)
+                lit = rng.random() < 0.3
+                draw_window(dr, wx, fy + 5, 12, 12, lit=lit, frame=frame,
+                            curtain=rng.choice(curtain_cols) if lit and rng.random() < 0.6 else None,
+                            ac=rng.random() < 0.25)
+            if f > 0:  # varanda com grade
+                by = fy + 19
+                dr.rectangle([3, by, W2 - 4, by + 1], fill=shade(wall, 0.55))
+                dr.line([3, by - 5, W2 - 4, by - 5], fill=hx("d9dde8"))
+                for xx in range(4, W2 - 4, 2):
+                    dr.line([xx, by - 5, xx, by - 1], fill=(220, 224, 236, 170))
+                for _ in range(rng.randint(0, 2)):  # vaso na varanda
+                    px_ = rng.randint(6, W2 - 8)
+                    dr.rectangle([px_, by - 4, px_ + 3, by - 1], fill=hx("b5562f"))
+                    dr.ellipse([px_ - 1, by - 8, px_ + 4, by - 3], fill=hx("3fa34d"))
+            else:  # terreo do predio: portaria de vidro
+                ex = W2 // 2 - 10
+                dr.rectangle([ex - 2, fy + 2, ex + 21, D + Hh - 5], fill=shade(wall, 0.6))
+                dr.rectangle([ex, fy + 4, ex + 19, D + Hh - 5], fill=hx("3a5a94"))
+                dr.line([ex + 9, fy + 4, ex + 9, D + Hh - 5], fill=hx("c9ccd8"))
+                dr.line([ex + 1, fy + 5, ex + 4, fy + 5], fill=hx("8fc8ff"))
+                dr.rectangle([ex - 4, fy, ex + 23, fy + 2], fill=hx("e6e8f0"))  # marquise
             continue
         if f == 0:
-            # terreo: porta, portao de garagem ou loja
             if kind == "shop":
                 aw = hx(rng.choice(["ff4d6d", "2ec4b6", "ffb703", "8338ec", "3a86ff"]))
-                dr.rectangle([2, fy + 1, w - 3, fy + int(fh) - 2], fill=hx("2d2a3e"))
-                for xx_ in range(2, w - 2, 4):
-                    dr.line([xx_, fy + 1, xx_, fy + int(fh) - 2], fill=hx("5d5878"))
-                for xx_ in range(1, w - 1):  # toldo listrado
-                    c = aw if (xx_ // 3) % 2 == 0 else hx("fff3e0")
-                    dr.line([xx_, fy - 2, xx_, fy + 1], fill=c)
-                dr.line([1, fy + 2, w - 2, fy + 2], fill=(0, 0, 0, 90))
+                top = fy + 6
+                bot = D + Hh - 6
+                dr.rectangle([4, top, W2 - 5, bot], fill=hx("2d2a3e"))
+                # porta de aco de enrolar, meio aberta, com vitrine iluminada embaixo
+                half = top + (bot - top) // 2
+                for yy in range(top, half):
+                    dr.line([4, yy, W2 - 5, yy], fill=hx("8d93a8") if yy % 3 else hx("6b7088"))
+                for yy in range(half, bot):
+                    dr.line([5, yy, W2 - 6, yy], fill=mix(hx("ffe39a"), hx("ffb15c"), (yy - half) / max(1, bot - half)))
+                for k in range(8, W2 - 8, 9):  # prateleiras/mercadorias
+                    dr.rectangle([k, bot - 6, k + 5, bot - 2], fill=hx(rng.choice(["e63946", "2a9d8f", "3a86ff", "ffd166"])))
+                # toldo listrado com bico
+                for xx in range(2, W2 - 2):
+                    c = aw if (xx // 6) % 2 == 0 else hx("fff3e0")
+                    dr.line([xx, top - 6, xx, top + 1], fill=c)
+                    if xx % 6 < 3:
+                        dr.point((xx, top + 2), fill=c)
+                dr.line([2, top + 3, W2 - 3, top + 3], fill=(0, 0, 0, 80))
+                # placa com "letreiro"
+                sx0 = W2 // 2 - min(30, W2 // 3)
+                sx1 = W2 // 2 + min(30, W2 // 3)
+                if fy - 14 > D + 2:
+                    dr.rectangle([sx0, fy - 14, sx1, fy - 8], fill=hx("fff3e0"))
+                    for xx in range(sx0 + 3, sx1 - 2, 4):
+                        dr.rectangle([xx, fy - 12, xx + 2, fy - 10], fill=aw)
             else:
-                gx = rng.randint(2, max(2, w - 22))
-                if w > 46 and rng.random() < 0.6:
-                    dr.rectangle([gx, fy + 3, gx + 16, d + h - 3], fill=hx("8d93a8"))
-                    for xx_ in range(gx + 1, gx + 16, 2):
-                        dr.line([xx_, fy + 4, xx_, d + h - 4], fill=hx("6b7088"))
-                    dx = gx + 20 if gx + 28 < w else max(2, gx - 10)
+                gx = rng.randint(4, max(4, W2 - 44))
+                has_gate = w > 46 and rng.random() < 0.6
+                if has_gate:  # portao de garagem
+                    dr.rectangle([gx, fy + 6, gx + 32, D + Hh - 5], fill=hx("8d93a8"))
+                    for yy in range(fy + 7, D + Hh - 5, 3):
+                        dr.line([gx + 1, yy, gx + 31, yy], fill=hx("6b7088"))
+                    dr.line([gx, fy + 6, gx + 32, fy + 6], fill=hx("c9ccd8"))
+                    dx = gx + 40 if gx + 56 < W2 else max(4, gx - 20)
                 else:
-                    dx = rng.randint(3, max(3, w - 9))
-                dr.rectangle([dx, fy + 4, dx + 5, d + h - 3], fill=hx("7a4a2e"))
-                dr.point((dx + 4, fy + 9), fill=hx("ffd166"))
-                for wx in range(3, w - 8, 12):
-                    if abs(wx - dx) > 8 and not (w > 46 and gx - 2 <= wx <= gx + 17):
-                        draw_window(dr, wx, fy + 4, 6, 5, lit=rng.random() < 0.35)
+                    dx = rng.randint(6, max(6, W2 - 18))
+                # porta de madeira com almofadas e macaneta
+                door = hx(rng.choice(["7a4a2e", "5d3a24", "2f6f8f", "8a2f3a"]))
+                dr.rectangle([dx - 1, fy + 7, dx + 11, D + Hh - 5], fill=shade(frame, 0.9))
+                dr.rectangle([dx, fy + 8, dx + 10, D + Hh - 5], fill=door)
+                dr.rectangle([dx + 2, fy + 10, dx + 8, fy + 15], fill=shade(door, 0.8))
+                dr.rectangle([dx + 2, fy + 18, dx + 8, D + Hh - 8], fill=shade(door, 0.8))
+                dr.point((dx + 8, fy + 17), fill=hx("ffd166"))
+                dr.point((dx + 8, fy + 18), fill=hx("ffd166"))
+                dr.rectangle([dx - 2, D + Hh - 5, dx + 12, D + Hh - 4], fill=hx("b9aeb5"))  # degrau
+                for wx in range(6, W2 - 16, 24):
+                    if abs(wx - dx) > 16 and not (has_gate and gx - 4 <= wx <= gx + 34):
+                        lit = rng.random() < 0.35
+                        draw_window(dr, wx, fy + 8, 12, 10, lit=lit, frame=frame, bars=rng.random() < 0.5,
+                                    curtain=rng.choice(curtain_cols) if lit else None)
         else:
-            for wx in range(4, w - 7, 11):
-                draw_window(dr, wx, fy + 3, 6, 6, lit=rng.random() < 0.35)
+            for wx in range(8, W2 - 14, 22):
+                lit = rng.random() < 0.35
+                draw_window(dr, wx, fy + 6, 12, 12, lit=lit, frame=frame,
+                            curtain=rng.choice(curtain_cols) if lit else None, ac=rng.random() < 0.2)
     # grafite / pichacao
-    if kind != "predio" and rng.random() < 0.35:
+    if kind != "predio" and rng.random() < 0.4:
         gc = hx(rng.choice(["ff3e9a", "00e5ff", "c6ff00", "ffffff", "1b1b2f"]))
-        gx0, gy0 = rng.randint(1, max(1, w - 14)), d + h - rng.randint(6, 9)
-        for k in range(rng.randint(8, 14)):
-            dr.point((gx0 + k, gy0 + int(1.5 * math.sin(k * 1.3))), fill=gc)
-            if k % 3 == 0:
-                dr.point((gx0 + k, gy0 + 1), fill=gc)
-    # telhado (vista de cima, deslocado h para cima)
+        gc2 = hx(rng.choice(["1b1b2f", "ffffff", "ffd166"]))
+        gx0, gy0 = rng.randint(2, max(2, W2 - 30)), D + Hh - rng.randint(12, 18)
+        for k in range(rng.randint(16, 28)):
+            yy = gy0 + int(3 * math.sin(k * 0.65))
+            dr.point((gx0 + k, yy), fill=gc)
+            dr.point((gx0 + k, yy + 1), fill=gc)
+            dr.point((gx0 + k, yy + 2), fill=gc2)
+            if k % 5 == 0:
+                dr.line([gx0 + k, yy - 3, gx0 + k, yy + 1], fill=gc)
+
+    # ---- telhado (vista de cima)
     if flat:
         slab = hx(rng.choice(["cdbcab", "c4b5b0", "d8c7a6", "b9aeb5", "cfa892"])) if kind != "predio" else hx("bfb3c4")
-        dr.rectangle([0, 0, w - 1, d - 1], fill=slab)
-        rarr = np.asarray(img).copy()
-        nz = noise_tex(w, d, 2, 0.08)
+        dr.rectangle([0, 0, W2 - 1, D - 1], fill=slab)
+        arr = np.asarray(img).copy()
+        nz = noise_tex(W2, D, 1, 0.08)
+        nz2 = noise_tex(W2, D, 4, 0.06)
         for c in range(3):
-            rarr[:d, :, c] = np.clip(rarr[:d, :, c] * nz, 0, 255).astype(np.uint8)
-        img.paste(Image.fromarray(rarr), (0, 0))
+            arr[:D, :, c] = np.clip(arr[:D, :, c] * nz * nz2, 0, 255).astype(np.uint8)
+        img = Image.fromarray(arr)
         dr = ImageDraw.Draw(img)
-        dr.rectangle([0, 0, w - 1, d - 1], outline=shade(slab, 1.12))
-        dr.line([1, 1, w - 2, 1], fill=shade(slab, 0.8))
-        dr.line([1, 1, 1, d - 2], fill=shade(slab, 0.8))
-        dr.line([0, d - 1, w - 1, d - 1], fill=shade(slab, 0.7))
-        # caixa d'agua azul
-        if kind != "shop" or rng.random() < 0.5:
-            tx, ty = rng.randint(4, max(4, w - 14)), rng.randint(3, max(3, d - 13))
-            dr.ellipse([tx + 1, ty + 2, tx + 11, ty + 11], fill=(40, 18, 60, 90))
-            dr.ellipse([tx, ty, tx + 9, ty + 9], fill=hx("2f6fd0"))
-            dr.ellipse([tx + 1, ty + 1, tx + 8, ty + 7], fill=hx("4f8ff0"))
-            dr.ellipse([tx + 3, ty + 2, tx + 6, ty + 4], fill=hx("8fc0ff"))
-        # manchas de mofo/chuva
-        for _ in range(rng.randint(1, 4)):
-            mx_, my_ = rng.randint(1, w - 2), rng.randint(1, d - 2)
-            dr.ellipse([mx_, my_, mx_ + rng.randint(3, 8), my_ + rng.randint(2, 5)], fill=shade(slab, 0.88))
+        # platibanda (mureta) com sombra interna
+        dr.rectangle([0, 0, W2 - 1, D - 1], outline=shade(slab, 1.15))
+        dr.rectangle([1, 1, W2 - 2, D - 2], outline=shade(slab, 1.05))
+        dr.line([2, 2, W2 - 3, 2], fill=shade(slab, 0.78))
+        dr.line([2, 3, W2 - 3, 3], fill=shade(slab, 0.88))
+        dr.line([2, 2, 2, D - 3], fill=shade(slab, 0.8))
+        dr.line([0, D - 1, W2 - 1, D - 1], fill=shade(slab, 0.65))
+        for _ in range(rng.randint(2, 5)):  # manchas de mofo/chuva
+            mx_, my_ = rng.randint(3, W2 - 4), rng.randint(3, D - 4)
+            dr.ellipse([mx_, my_, mx_ + rng.randint(5, 16), my_ + rng.randint(3, 9)], fill=shade(slab, 0.88))
+        dr.point((rng.randint(4, W2 - 5), rng.randint(4, D - 5)), fill=hx("6a7d5a"))
+        if kind != "shop" or rng.random() < 0.5:  # caixa d'agua azul com tampa
+            tx, ty = rng.randint(6, max(6, W2 - 26)), rng.randint(6, max(6, D - 24))
+            dr.ellipse([tx + 3, ty + 4, tx + 23, ty + 22], fill=(40, 18, 60, 90))
+            dr.ellipse([tx, ty, tx + 19, ty + 18], fill=hx("245bb8"))
+            dr.ellipse([tx + 1, ty + 1, tx + 18, ty + 15], fill=hx("2f6fd0"))
+            dr.ellipse([tx + 3, ty + 2, tx + 16, ty + 13], fill=hx("4f8ff0"))
+            dr.ellipse([tx + 6, ty + 4, tx + 13, ty + 10], fill=hx("3a78dc"))
+            dr.line([tx + 5, ty + 4, tx + 8, ty + 3], fill=hx("9fd0ff"))
         if kind != "predio" and rng.random() < 0.45:  # aquecedor solar
-            sx_, sy_ = rng.randint(2, max(2, w - 18)), rng.randint(2, max(2, d - 10))
-            dr.rectangle([sx_, sy_, sx_ + 14, sy_ + 7], fill=hx("1f2f5c"))
-            for k in range(sx_ + 2, sx_ + 14, 3):
-                dr.line([k, sy_ + 1, k, sy_ + 6], fill=hx("3d5a9e"))
-            dr.line([sx_, sy_, sx_ + 14, sy_], fill=hx("9fb6e0"))
+            sx_, sy_ = rng.randint(4, max(4, W2 - 36)), rng.randint(4, max(4, D - 20))
+            dr.rectangle([sx_ + 2, sy_ + 2, sx_ + 30, sy_ + 17], fill=(40, 18, 60, 90))
+            dr.rectangle([sx_, sy_, sx_ + 28, sy_ + 15], fill=hx("1f2f5c"))
+            for k in range(sx_ + 2, sx_ + 28, 4):
+                dr.line([k, sy_ + 1, k, sy_ + 14], fill=hx("3d5a9e"))
+            dr.line([sx_, sy_, sx_ + 28, sy_], fill=hx("b9cdf0"))
+            dr.line([sx_ + 3, sy_ + 2, sx_ + 9, sy_ + 2], fill=hx("ffffff"))
         if kind != "predio" and rng.random() < 0.4:  # varal com roupa colorida
-            vy = rng.randint(4, max(4, d - 6))
-            dr.line([3, vy, w - 4, vy], fill=hx("6a6478"))
-            for k in range(5, w - 6, rng.randint(4, 7)):
-                dr.rectangle([k, vy + 1, k + 2, vy + 3], fill=hx(rng.choice(["ff5d8f", "ffd166", "3a86ff", "ffffff", "06d6a0"])))
+            vy = rng.randint(8, max(8, D - 12))
+            dr.line([6, vy, W2 - 7, vy], fill=hx("6a6478"))
+            k = 10
+            while k < W2 - 12:
+                cw = rng.randint(3, 6)
+                c = hx(rng.choice(["ff5d8f", "ffd166", "3a86ff", "ffffff", "06d6a0", "ff9f1c"]))
+                dr.rectangle([k, vy + 1, k + cw, vy + rng.randint(4, 7)], fill=c)
+                dr.line([k, vy + 1, k + cw, vy + 1], fill=shade(c, 0.8))
+                k += cw + rng.randint(2, 6)
         if kind != "predio" and rng.random() < 0.35:  # vasos de planta
-            for _ in range(rng.randint(2, 4)):
-                px_, py_ = rng.randint(2, w - 4), rng.randint(2, d - 4)
-                dr.rectangle([px_, py_ + 1, px_ + 2, py_ + 2], fill=hx("b5562f"))
-                dr.point((px_ + 1, py_), fill=hx("4fb35a"))
-                dr.point((px_, py_), fill=hx("3a8f47"))
-        if kind == "predio":
-            ex, ey = rng.randint(3, max(3, w - 20)), rng.randint(3, max(3, d - 14))
-            dr.rectangle([ex, ey, ex + 14, ey + 10], fill=hx("a99cb3"))
-            dr.rectangle([ex, ey + 8, ex + 14, ey + 10], fill=hx("8a7d96"))
-            for _ in range(2):
-                ax, ay = rng.randint(2, w - 3), rng.randint(2, d - 3)
-                dr.line([ax, ay, ax, ay - 4], fill=hx("4a4458"))
+            for _ in range(rng.randint(2, 5)):
+                px_, py_ = rng.randint(4, W2 - 8), rng.randint(4, D - 8)
+                dr.rectangle([px_, py_ + 3, px_ + 4, py_ + 6], fill=hx("b5562f"))
+                dr.ellipse([px_ - 1, py_ - 1, px_ + 5, py_ + 4], fill=hx("3a8f47"))
+                dr.point((px_ + 2, py_), fill=hx("7fd96f"))
+        if kind == "predio":  # casa de maquinas e antenas
+            ex, ey = rng.randint(6, max(6, W2 - 40)), rng.randint(6, max(6, D - 28))
+            dr.rectangle([ex + 3, ey + 3, ex + 31, ey + 23], fill=(40, 18, 60, 90))
+            dr.rectangle([ex, ey, ex + 28, ey + 20], fill=hx("a99cb3"))
+            dr.rectangle([ex, ey, ex + 28, ey + 2], fill=hx("c4b8cc"))
+            dr.rectangle([ex, ey + 16, ex + 28, ey + 20], fill=hx("8a7d96"))
+            dr.rectangle([ex + 10, ey + 10, ex + 16, ey + 20], fill=hx("5d5470"))
+            for _ in range(3):
+                ax, ay = rng.randint(4, W2 - 5), rng.randint(6, D - 5)
+                dr.line([ax, ay, ax, ay - 8], fill=hx("4a4458"))
+                dr.line([ax - 3, ay - 6, ax + 3, ay - 6], fill=hx("4a4458"))
         elif brick or rng.random() < 0.3:  # vergalhoes de obra
-            for (ax, ay) in [(1, 1), (w - 2, 1), (1, d - 2), (w - 2, d - 2)]:
-                dr.line([ax, ay, ax, ay - 2], fill=hx("5a4038"))
+            for (ax, ay) in [(2, 3), (W2 - 3, 3), (2, D - 3), (W2 - 3, D - 3)]:
+                dr.line([ax, ay, ax, ay - 5], fill=hx("5a4038"))
+                dr.line([ax + 1, ay, ax + 1, ay - 4], fill=hx("7a5a48"))
     else:
         base = rng.choice(ROOF_TILE)
-        mid = d // 2
-        dr.rectangle([0, 0, w - 1, mid], fill=shade(base, 0.78))
-        dr.rectangle([0, mid + 1, w - 1, d - 1], fill=shade(base, 1.05))
-        for ty in range(1, d - 1, 3):
-            dr.line([0, ty, w - 1, ty], fill=shade(base, 0.62 if ty <= mid else 0.82))
-            off = 0 if (ty // 3) % 2 == 0 else 2
-            for tx in range(off, w, 4):
-                dr.point((tx, ty + 1), fill=shade(base, 0.7 if ty <= mid else 0.88))
-        dr.line([0, mid, w - 1, mid], fill=shade(base, 1.25))
-        dr.rectangle([0, 0, w - 1, d - 1], outline=shade(base, 0.55))
+        mid = D // 2
+        # telha colonial: fileiras com telhas arredondadas, agua norte mais escura
+        for yy in range(D):
+            north = yy <= mid
+            f = 0.74 if north else 1.04
+            row = yy % 5
+            for xx in range(W2):
+                col_ = (xx + (3 if (yy // 5) % 2 else 0)) % 6
+                g = f
+                if row == 4:
+                    g *= 0.72          # sombra entre fileiras
+                elif col_ == 0:
+                    g *= 0.82          # junta entre telhas
+                elif row == 0 and not north:
+                    g *= 1.12          # brilho da telha
+                img.putpixel((xx, yy), shade(base, g))
+        for _ in range(rng.randint(2, 6)):  # telhas trocadas/manchas
+            tx, ty = rng.randint(0, W2 - 6), rng.randint(0, D - 5)
+            dr.rectangle([tx, ty, tx + 5, ty + 3], fill=shade(base, rng.choice([0.7, 1.2, 0.85])))
+        dr.rectangle([0, mid - 1, W2 - 1, mid + 1], fill=shade(base, 1.3))  # cumeeira
+        dr.line([0, mid + 2, W2 - 1, mid + 2], fill=shade(base, 0.8))
+        dr.rectangle([0, 0, W2 - 1, D - 1], outline=shade(base, 0.55))
         if rng.random() < 0.5:  # antena
-            ax = rng.randint(3, w - 4)
-            dr.line([ax, mid - 6, ax, mid], fill=hx("4a4458"))
-            dr.line([ax - 2, mid - 5, ax + 2, mid - 5], fill=hx("4a4458"))
+            ax = rng.randint(6, W2 - 8)
+            dr.line([ax, mid - 12, ax, mid], fill=hx("4a4458"))
+            for k in range(3):
+                dr.line([ax - 4 + k, mid - 11 + k * 3, ax + 4 - k, mid - 11 + k * 3], fill=hx("4a4458"))
+        if rng.random() < 0.3:  # chamine/respiro
+            cx_ = rng.randint(6, W2 - 12)
+            dr.rectangle([cx_, mid - 8, cx_ + 5, mid - 2], fill=hx("9c8f8a"))
+            dr.rectangle([cx_, mid - 8, cx_ + 5, mid - 7], fill=hx("c4b8b0"))
     # beiral: sombra no topo da fachada
-    dr.line([0, d, w - 1, d], fill=(30, 15, 45, 150))
-    img.info["dv"], img.info["hv"] = d, h
+    dr.rectangle([0, D, W2 - 1, D + 1], fill=(30, 15, 45, 170))
+    dr.line([0, D + 2, W2 - 1, D + 2], fill=(30, 15, 45, 90))
+    img.info["dv"], img.info["hv"] = dv, hv
+    return img
+
+
+# fonte bitmap 5x7 minima para letreiros
+FONT5 = {
+    "O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+    "F": ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
+    "I": ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
+    "C": ["01111", "10000", "10000", "10000", "10000", "10000", "01111"],
+    "N": ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+    "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+    "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+    "Q": ["01110", "10001", "10001", "10001", "10101", "10010", "01101"],
+    "U": ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+    "E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+    " ": ["00000"] * 7,
+}
+
+
+def draw_text5(dr, x, y, text, col, scale=2, shadow=None):
+    for ch in text:
+        g = FONT5.get(ch, FONT5[" "])
+        for ry, row in enumerate(g):
+            for rx, c in enumerate(row):
+                if c == "1":
+                    if shadow:
+                        dr.rectangle([x + rx * scale + 1, y + ry * scale + 1,
+                                      x + rx * scale + scale, y + ry * scale + scale], fill=shadow)
+                    dr.rectangle([x + rx * scale, y + ry * scale,
+                                  x + rx * scale + scale - 1, y + ry * scale + scale - 1], fill=col)
+        x += 6 * scale
+
+
+def draw_oficina(w, d, h):
+    """Oficina do jogador: portao de enrolar aberto, elevador e letreiro."""
+    img = draw_house(w, d, h, "shop", wall=hx("e8e2f0"))
+    dr = ImageDraw.Draw(img)
+    fy = img.info["dv"] * 2
+    H2 = img.height
+    W2 = img.width
+    # faixa de azulejo/listra na fachada
+    dr.rectangle([0, fy + 4, W2 - 1, H2 - 1], fill=hx("e8e2f0"))
+    for yy in range(fy + 4, H2, 6):
+        dr.line([0, yy, W2 - 1, yy], fill=hx("dcd3e8"))
+    dr.rectangle([0, H2 - 10, W2 - 1, H2 - 1], fill=hx("3a86ff"))
+    dr.line([0, H2 - 10, W2 - 1, H2 - 10], fill=hx("8fb8ff"))
+    # portao aberto (interior escuro)
+    gx0, gx1 = 14, W2 - 15
+    gy0 = fy + 30
+    dr.rectangle([gx0 - 3, gy0 - 3, gx1 + 3, H2 - 1], fill=hx("5a5370"))
+    dr.rectangle([gx0, gy0, gx1, H2 - 1], fill=hx("231c33"))
+    for k in range(6):  # luz do fundo
+        dr.line([gx0, gy0 + 6 + k * 6, gx1, gy0 + 6 + k * 6], fill=hx("2b2340"))
+    # porta de enrolar recolhida em cima
+    for k in range(4):
+        dr.rectangle([gx0, gy0 + k * 3, gx1, gy0 + k * 3 + 1], fill=hx("9a93ad") if k % 2 == 0 else hx("7c7590"))
+    # elevador com um carro velho em cima
+    ex = gx0 + 14
+    dr.rectangle([ex, gy0 + 16, ex + 3, H2 - 2], fill=hx("ffd35c"))
+    dr.rectangle([ex + 60, gy0 + 16, ex + 63, H2 - 2], fill=hx("ffd35c"))
+    dr.rectangle([ex - 2, gy0 + 30, ex + 66, gy0 + 32], fill=hx("ff9f1c"))
+    dr.rounded_rectangle([ex + 4, gy0 + 18, ex + 58, gy0 + 29], 4, fill=hx("2ec4b6"))
+    dr.rectangle([ex + 16, gy0 + 13, ex + 44, gy0 + 20], fill=hx("23a89c"))
+    dr.rectangle([ex + 19, gy0 + 14, ex + 41, gy0 + 18], fill=hx("9fe7ff"))
+    for wx in (ex + 10, ex + 46):
+        dr.ellipse([wx, gy0 + 25, wx + 8, gy0 + 33], fill=hx("1a1426"))
+    # bancada e painel de ferramentas no fundo
+    bx = gx1 - 46
+    dr.rectangle([bx, gy0 + 12, bx + 38, gy0 + 26], fill=hx("3d3552"))
+    for k in range(7):
+        tx = bx + 3 + k * 5
+        dr.line([tx, gy0 + 14, tx, gy0 + 14 + (k % 3) * 2 + 5], fill=hx("c9c4d6"))
+    dr.rectangle([bx - 2, H2 - 16, bx + 40, H2 - 12], fill=hx("e63946"))
+    dr.rectangle([bx, H2 - 12, bx + 2, H2 - 2], fill=hx("8a2030"))
+    dr.rectangle([bx + 36, H2 - 12, bx + 38, H2 - 2], fill=hx("8a2030"))
+    # pneus empilhados na entrada
+    for k in range(3):
+        dr.ellipse([gx1 - 8, H2 - 10 - k * 6, gx1 + 8, H2 - 2 - k * 6], fill=hx("1d1a24"), outline=hx("4a4458"))
+    # letreiro
+    text = "OFICINA TOQUE"
+    tw = len(text) * 12 - 2
+    sx = (W2 - tw) // 2
+    dr.rectangle([sx - 8, fy + 8, sx + tw + 7, fy + 26], fill=hx("e63946"))
+    dr.rectangle([sx - 8, fy + 8, sx + tw + 7, fy + 9], fill=hx("ff8fa0"))
+    dr.rectangle([sx - 8, fy + 25, sx + tw + 7, fy + 26], fill=hx("8a2030"))
+    draw_text5(dr, sx, fy + 11, text, hx("fff3e0"), 2, shadow=hx("8a2030"))
+    # luminaria
+    for lx in (sx - 4, sx + tw + 2):
+        dr.rectangle([lx, fy + 4, lx + 2, fy + 7], fill=hx("4a4458"))
     return img
 
 
@@ -541,6 +762,7 @@ def furnish_backyard(x0, y0, x1, y1):
 pre_blocks = ground.copy()  # para restaurar a rotatoria depois dos quarteiroes
 
 # zonas especiais
+GARAGE_BLOCK = (2, 3)
 SPECIAL = {(1, 2): "praca", (2, 1): "estacionamento", (0, 3): "campinho", (4, 0): "posto"}
 
 for i in range(len(XR) - 1):
@@ -555,7 +777,15 @@ for i in range(len(XR) - 1):
             north_bottom = mid - 6
             south_top = mid + 6
             fill_block_row(x0 + 2, x1 - 2, y0 + 2, north_bottom, False, hmax=30)
-            fill_block_row(x0 + 2, x1 - 2, south_top, y1 - 3, True, tall=tall)
+            sx0 = x0 + 2
+            if (i, j) == GARAGE_BLOCK:
+                # a oficina do jogador, de frente para a orla
+                ow, od, oh = 150, 60, 34
+                img = draw_oficina(ow, od, oh)
+                add_building(img, x0 + 10, y1 - 3, ow, od, oh, "shop", "Oficina Toque")
+                layout["garage"] = {"x": x0 + 10 + ow // 2, "y": y1 + 30}
+                sx0 = x0 + 10 + ow + 10
+            fill_block_row(sx0, x1 - 2, south_top, y1 - 3, True, tall=tall)
             furnish_backyard(x0 + 2, north_bottom + 1, x1 - 2, south_top - 1)
         elif kind == "praca":
             gd.rectangle([x0, y0, x1, y1], fill=P["grass3"])
@@ -583,10 +813,11 @@ for i in range(len(XR) - 1):
             # recorte: rotatoria fica no canto inferior esquerdo -> nada perto dela
             img = draw_house(mw, md, mh, "shop", wall=hx("f7f0e0"))
             idr = ImageDraw.Draw(img)
-            fy_ = img.info["dv"]
-            idr.rectangle([mw // 2 - 30, fy_ + 4, mw // 2 + 30, fy_ + 12], fill=hx("e63946"))
-            for k in range(-26, 27, 4):
-                idr.rectangle([mw // 2 + k, fy_ + 6, mw // 2 + k + 2, fy_ + 10], fill=hx("fff3e0"))
+            fy_ = img.info["dv"] * 2
+            idr.rectangle([mw - 64, fy_ + 6, mw + 64, fy_ + 24], fill=hx("e63946"))
+            idr.rectangle([mw - 64, fy_ + 6, mw + 64, fy_ + 7], fill=hx("ff6b7a"))
+            for k in range(-56, 57, 8):
+                idr.rectangle([mw + k, fy_ + 10, mw + k + 5, fy_ + 20], fill=hx("fff3e0"))
             add_building(img, x0 + 60, y0 + 4 + md, mw, md, mh, "shop", "Mercado Toque")
             for row_y in (y0 + 120, y0 + 200):
                 for px in range(x0 + 140, x1 - 20, 22):
@@ -744,7 +975,7 @@ layout["track"] = {
     "shortcuts": [dict(sc_, points=[list(p) for p in sc_["points"]]) for sc_ in SHORTCUTS],
     "checkpoints": [list(c) for c in CHECKPOINTS],
     "grid": [[1440, 1616, 0.0], [1440, 1664, 0.0], [1400, 1616, 0.0], [1400, 1664, 0.0]],
-    "marker": [1250, 1640],
+    "marker": [1320, 1640],
 }
 
 # sombras dos props
@@ -783,12 +1014,40 @@ for c in range(3):
 ground = Image.fromarray(garr.astype(np.uint8))
 
 os.makedirs(os.path.join(ROOT, "assets/world"), exist_ok=True)
-ground = ground.resize((W, round(H * VIEW_K)), Image.BOX)
+
+
+def refine_2x(img, surf):
+    """Dobra a resolucao do chao e coloca textura fina conforme o piso:
+    grao no asfalto, folhinhas na grama, pedrinhas na terra, graos na areia."""
+    big = np.kron(np.asarray(img), np.ones((2, 2, 1), np.uint8))
+    s2 = np.kron(surf, np.ones((2, 2), np.uint8))
+    h2, w2 = s2.shape
+    r = nrng.random((h2, w2), dtype=np.float32)
+    amp = np.choose(s2, [0.10, 0.05, 0.14, 0.20, 0.10]).astype(np.float32)
+    mult = 1.0 + (r - 0.5) * amp
+    # asfalto: pedrinhas claras de agregado
+    mult[(s2 == 0) & (r > 0.985)] = 1.22
+    # grama: folhas (pixel escuro com pixel claro em cima)
+    blade = (s2 == 3) & (r < 0.06)
+    mult[blade] = 0.78
+    up = np.roll(blade, -1, axis=0)
+    mult[up & (s2 == 3)] = 1.16
+    # terra e areia: pedrinhas
+    mult[(s2 == 2) & (r > 0.97)] = 0.75
+    mult[(s2 == 4) & (r > 0.975)] = 1.12
+    out = big.astype(np.float32)
+    for c in range(3):
+        out[:, :, c] *= mult
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
+ground = refine_2x(ground, surf_map)
+ground = ground.resize((W * 2, round(H * 2 * VIEW_K)), Image.BOX)
 ground.save(os.path.join(ROOT, "assets/world/ground.png"))
 
 # --------------------------------------------------------------- atlas de predios
 atlas_items.sort(key=lambda t: -t[0].size[1])
-AW = 2048
+AW = 4096
 x = y = row_h = 0
 placed = []
 for img, b in atlas_items:
@@ -809,20 +1068,26 @@ layout["buildings"] = [b for _i, b, _x, _y in placed]
 # cobertura do posto (sprite proprio)
 cn = layout["canopy"]
 cn_d = cn["d"]
-cn = dict(cn, d=round(cn_d * VIEW_K))
-cimg = Image.new("RGBA", (cn["w"], cn["d"] + 6), (0, 0, 0, 0))
+cn = dict(cn, d=round(cn_d * VIEW_K) * 2, w=cn["w"] * 2)
+cimg = Image.new("RGBA", (cn["w"], cn["d"] + 12), (0, 0, 0, 0))
 cdr = ImageDraw.Draw(cimg)
 cdr.rectangle([0, 0, cn["w"] - 1, cn["d"] - 1], fill=hx("f7f0e0"))
-cdr.rectangle([0, cn["d"] - 1, cn["w"] - 1, cn["d"] + 5], fill=hx("e63946"))
-cdr.rectangle([0, cn["d"] + 1, cn["w"] - 1, cn["d"] + 2], fill=hx("ffd35c"))
-for k in range(4, cn["w"] - 4, 8):
-    cdr.line([k, 3, k, cn["d"] - 4], fill=hx("e4dccb"))
+for k in range(6, cn["w"] - 6, 12):
+    cdr.line([k, 4, k, cn["d"] - 6], fill=hx("e4dccb"))
+    cdr.line([k + 1, 4, k + 1, cn["d"] - 6], fill=hx("fffaf0"))
+cdr.rectangle([0, cn["d"] - 2, cn["w"] - 1, cn["d"] + 11], fill=hx("e63946"))
+cdr.rectangle([0, cn["d"] + 2, cn["w"] - 1, cn["d"] + 4], fill=hx("ffd35c"))
+cdr.rectangle([0, cn["d"] + 10, cn["w"] - 1, cn["d"] + 11], fill=hx("a3242f"))
+for k in range(cn["w"] // 2 - 40, cn["w"] // 2 + 40, 8):  # letreiro POSTO
+    cdr.rectangle([k, cn["d"] + 5, k + 5, cn["d"] + 8], fill=hx("fff3e0"))
 cdr.rectangle([0, 0, cn["w"] - 1, cn["d"] - 1], outline=hx("c9bfae"))
+for k in range(20, cn["w"] - 20, 40):  # luminarias embaixo da cobertura
+    cdr.rectangle([k, cn["d"] - 8, k + 10, cn["d"] - 6], fill=hx("fff7d6"))
 cimg.save(os.path.join(ROOT, "assets/world/canopy.png"))
 
 layout["view_k"] = VIEW_K
 layout["height_s"] = HEIGHT_S
-layout["spawn"] = {"x": 1120, "y": 1616, "rot": 0.0}
+layout["spawn"] = {"x": 1110, "y": 1622, "rot": 0.0}
 layout["zones"] += [
     {"name": "Orla do Pôr do Sol", "rect": [0, ORLA_Y0 - 20, W, 300]},
 ]
@@ -967,110 +1232,51 @@ def prop_pump():
     return img
 
 
+def epx2(img):
+    """Scale2x/EPX: dobra a resolucao suavizando diagonais da pixel art."""
+    a = np.asarray(img.convert("RGBA")).astype(np.uint32)
+    p = (a[:, :, 0] << 24) | (a[:, :, 1] << 16) | (a[:, :, 2] << 8) | a[:, :, 3]
+    pad = np.pad(p, 1, mode="edge")
+    A, B, C, D = pad[:-2, 1:-1], pad[1:-1, :-2], pad[1:-1, 2:], pad[2:, 1:-1]
+    e1 = np.where((A == B) & (A != C) & (B != D), B, p)  # cima-esq... (C==A)->1
+    e1 = np.where((B == A) & (A != C) & (B != D), A, p)
+    e2 = np.where((A == C) & (A != B) & (C != D), C, p)
+    e3 = np.where((B == D) & (B != A) & (D != C), B, p)
+    e4 = np.where((D == C) & (D != B) & (C != A), C, p)
+    h, w = p.shape
+    out = np.zeros((h * 2, w * 2), np.uint32)
+    out[0::2, 0::2], out[0::2, 1::2], out[1::2, 0::2], out[1::2, 1::2] = e1, e2, e3, e4
+    rgba = np.stack([(out >> 24) & 255, (out >> 16) & 255, (out >> 8) & 255, out & 255], axis=2).astype(np.uint8)
+    return Image.fromarray(rgba)
+
+
+def fallen(img):
+    """Objeto derrubado: deitado no chao (gira 90 graus e achata)."""
+    r = img.rotate(-90, expand=True)
+    return r.resize((r.width, max(2, round(r.height * VIEW_K))), Image.NEAREST)
+
+
 for name, img in [("palm", prop_palm()), ("tree", prop_tree()), ("lamp", prop_lamp()),
                   ("cone", prop_cone()), ("cone_fallen", prop_cone(True)), ("bin", prop_bin()),
                   ("orelhao", prop_orelhao()), ("bench", prop_bench()), ("goal", prop_goal()),
                   ("tires", prop_tires()), ("pump", prop_pump())]:
-    save(img, f"assets/props/{name}.png")
+    if name == "cone_fallen":
+        save(epx2(img), "assets/props/cone_fallen.png")
+        continue
+    big = epx2(img)
+    save(big, f"assets/props/{name}.png")
+    if name in ("lamp", "orelhao", "bench", "tires", "pump", "bin"):
+        save(fallen(big), f"assets/props/{name}_fallen.png")
 
 
-# --------------------------------------------------------------- carros (sprite stacking)
-CL, CWD, PAD = 26, 14, 1   # comprimento, largura, margem
-LW, LH = CL + 2 * PAD, CWD + 2 * PAD
-
-
-def rounded(x, y, x0, y0, x1, y1, r):
-    if x < x0 or x > x1 or y < y0 or y > y1:
-        return False
-    for (cx_, cy_) in [(x0 + r, y0 + r), (x1 - r, y0 + r), (x0 + r, y1 - r), (x1 - r, y1 - r)]:
-        if abs(x - cx_) <= 0 or abs(y - cy_) <= 0:
-            pass
-    dx = max(x0 + r - x, 0, x - (x1 - r))
-    dy = max(y0 + r - y, 0, y - (y1 - r))
-    return dx * dx + dy * dy <= r * r + 0.5
-
-
-def car_sheet(body, accent_door=None, stripe=None):
-    """Hatch quadradao velho. Frente apontando para +x. Retorna folha com N camadas."""
-    dark = shade(body, 0.7)
-    light = shade(body, 1.18)
-    glass = hx("2c3f6b")
-    glass_hi = hx("9fd3ff")
-    tire = hx("16141f")
-    layers = []
-    N = 11
-    X0, X1, Y0, Y1 = PAD, PAD + CL - 1, PAD, PAD + CWD - 1
-    for li in range(N):
-        img = Image.new("RGBA", (LW, LH), (0, 0, 0, 0))
-        px = img.load()
-        for y in range(LH):
-            for x in range(LW):
-                c = None
-                inbody = rounded(x, y, X0, Y0 + 1, X1, Y1 - 1, 2)
-                wheel = (x in range(X0 + 3, X0 + 8) or x in range(X1 - 7, X1 - 2)) and (y in (Y0, Y0 + 1, Y1 - 1, Y1))
-                if li <= 2:
-                    if wheel:
-                        c = tire if li < 2 or y in (Y0, Y1) else hx("8a8aa0")
-                    elif inbody and li >= 1:
-                        c = hx("2a2538") if li == 1 else dark
-                        if x in (X0, X1):
-                            c = hx("3b3850")
-                elif li <= 5:
-                    if inbody:
-                        c = body if li < 5 else light
-                        if x in (X0, X1) and li in (3, 4):
-                            c = hx("3b3850")  # para-choques
-                        if li == 4 and x == X1 and (y in (Y0 + 2, Y0 + 3, Y1 - 3, Y1 - 2)):
-                            c = hx("fff3b0")  # farois
-                        if li == 4 and x == X0 and (y in (Y0 + 2, Y0 + 3, Y1 - 3, Y1 - 2)):
-                            c = hx("ff3355")  # lanternas
-                        if li == 3 and x == X0 and Y0 + 6 <= y <= Y1 - 6:
-                            c = hx("f4f1e8")  # placa
-                        if accent_door and li in (3, 4, 5) and X0 + 10 <= x <= X0 + 15 and y in (Y0 + 1, Y0 + 2):
-                            c = accent_door  # porta de outra cor (carro de ferro-velho)
-                        if stripe and li == 5 and Y0 + 5 <= y <= Y1 - 5:
-                            c = stripe
-                        if li == 5 and x in range(X1 - 8, X1 - 7):
-                            c = shade(light, 0.9)  # vinco do capo
-                elif li <= 9:
-                    # cabine
-                    cab = rounded(x, y, X0 + 6, Y0 + 2, X1 - 8, Y1 - 2, 1)
-                    if cab:
-                        edge = x in (X0 + 6, X1 - 8) or y in (Y0 + 2, Y1 - 2)
-                        pillar = x in (X0 + 6, X0 + 12, X1 - 8) and li < 9
-                        c = glass if (edge and not pillar) else body
-                        if li == 9:
-                            c = light if not (x == X1 - 8 or x == X0 + 6) else body
-                        if edge and not pillar and li == 8 and x == X1 - 8:
-                            c = glass_hi
-                    if li == 6 and inbody and not cab:
-                        if x <= X0 + 5 or x >= X1 - 7:
-                            pass
-                else:
-                    roof = rounded(x, y, X0 + 7, Y0 + 3, X1 - 9, Y1 - 3, 1)
-                    if roof:
-                        c = light
-                        if y in (Y0 + 3, Y1 - 3):
-                            c = hx("4a4458")  # rack
-                if c is not None:
-                    px[x, y] = c
-        layers.append(img)
-    sheet = Image.new("RGBA", (LW * N, LH), (0, 0, 0, 0))
-    for i, l in enumerate(layers):
-        sheet.paste(l, (i * LW, 0))
-    return sheet
-
-
-save(car_sheet(hx("e4572e"), accent_door=hx("9a9aa8")), "assets/car/brasinha.png")
-# cores extras para os rivais (Etapa 2)
-save(car_sheet(hx("3a86ff"), stripe=hx("ffffff")), "assets/car/rival_azul.png")
-save(car_sheet(hx("ffbe0b")), "assets/car/rival_amarelo.png")
-save(car_sheet(hx("8338ec"), stripe=hx("ff006e")), "assets/car/rival_roxo.png")
+# --------------------------------------------------------------- carros
+import gen_cars  # noqa: E402  (carros em voxel, 2x)
+gen_cars.main()
 
 
 # --------------------------------------------------------------- efeitos
 def headlight():
-    w, h = 96, 56
+    w, h = 192, 112
     a = np.zeros((h, w, 4), np.uint8)
     yy_, xx_ = np.mgrid[0:h, 0:w]
     t = xx_ / (w - 1)
@@ -1096,8 +1302,9 @@ def glow(size, col, strength=1.0):
 
 
 save(headlight(), "assets/fx/headlight.png")
-save(glow(48, hx("ffc46b"), 0.55), "assets/fx/lamp_glow.png")
-save(glow(16, hx("ff3355"), 0.8), "assets/fx/tail_glow.png")
+save(glow(96, hx("ffc46b"), 0.55), "assets/fx/lamp_glow.png")
+save(glow(32, hx("ff3355"), 0.8), "assets/fx/tail_glow.png")
+save(glow(24, hx("ffb347"), 1.0), "assets/fx/flame.png")
 smoke = Image.new("RGBA", (4, 4), (255, 255, 255, 255))
 save(smoke, "assets/fx/pixel.png")
 
@@ -1110,9 +1317,17 @@ for yy_ in range(64):
 idr.ellipse([18, 26, 46, 54], fill=hx("fff0a8"))
 idr.rectangle([0, 44, 63, 63], fill=hx("3d3656"))
 idr.line([0, 53, 63, 53], fill=hx("f5c84c"))
-sheet = Image.open(os.path.join(ROOT, "assets/car/brasinha.png"))
-for i in range(11):
-    layer = sheet.crop((i * LW, 0, (i + 1) * LW, LH)).resize((LW * 2, LH * 2), Image.NEAREST)
-    ic.alpha_composite(layer, (32 - LW, 34 - i * 2))
+paint = Image.open(os.path.join(ROOT, "assets/car/brasinha_paint.png"))
+detail = Image.open(os.path.join(ROOT, "assets/car/brasinha_detail.png"))
+CL_W, CL_H, CL_N = gen_cars.LW, gen_cars.LH, gen_cars.NZ
+for i in range(CL_N):
+    lp = paint.crop((i * CL_W, 0, (i + 1) * CL_W, CL_H))
+    arr_ = np.asarray(lp).astype(np.float32)
+    tint = np.array([240, 96, 52], np.float32) / 200.0
+    arr_[:, :, :3] = np.clip(arr_[:, :, :3] * tint, 0, 255)
+    layer = Image.alpha_composite(Image.fromarray(arr_.astype(np.uint8)),
+                                  detail.crop((i * CL_W, 0, (i + 1) * CL_W, CL_H)))
+    layer = layer.resize((CL_W, round(CL_H * VIEW_K)), Image.NEAREST)
+    ic.alpha_composite(layer, (0, 30 - i))
 ic.save(os.path.join(ROOT, "icon.png"))
 print("ok:", len(layout["buildings"]), "predios,", len(layout["props"]), "props, atlas", AW, "x", AH)

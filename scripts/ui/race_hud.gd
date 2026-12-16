@@ -23,7 +23,8 @@ var _results_open := false
 func setup(r: Node) -> void:
 	race = r
 	root = Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.size = Game.UI_SIZE
+	scale = Vector2(Game.UI_SCALE, Game.UI_SCALE)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = Game.theme
 	add_child(root)

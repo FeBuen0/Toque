@@ -259,6 +259,7 @@ func _show_results() -> void:
 	var pos := st.find(player_racer())
 	var prize: int = prizes[pos] if pos < prizes.size() else 0
 	Game.money += prize
+	Game.save_game()
 	hud.show_results(st, prize)
 
 
