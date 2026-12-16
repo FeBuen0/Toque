@@ -1,6 +1,7 @@
 class_name Pushable
 extends RigidBody2D
-## Cone, lixeira... coisas que voam quando o carro passa por cima.
+## Cone, lixeira... coisas que voam quando um carro passa por cima.
+## O corpo fica no chao (fisica); o desenho fica no no de entidades (tela).
 
 var upright_tex: Texture2D
 var fallen_tex: Texture2D
@@ -9,7 +10,7 @@ var knocked := false
 var weight := 1.0
 
 
-func setup(up: Texture2D, fallen: Texture2D, radius: float, w: float) -> void:
+func setup(up: Texture2D, fallen: Texture2D, radius: float, w: float, visual_parent: Node) -> void:
 	upright_tex = up
 	fallen_tex = fallen
 	weight = w
@@ -24,13 +25,14 @@ func setup(up: Texture2D, fallen: Texture2D, radius: float, w: float) -> void:
 	sprite = Sprite2D.new()
 	sprite.texture = up
 	sprite.offset = Vector2(0, -up.get_height() / 2.0 + 1)
-	add_child(sprite)
+	visual_parent.add_child(sprite)
 	var s := CollisionShape2D.new()
 	var c := CircleShape2D.new()
 	c.radius = radius
 	s.shape = c
 	add_child(s)
 	body_entered.connect(_on_body_entered)
+	_sync()
 
 
 func _on_body_entered(body: Node) -> void:
@@ -47,7 +49,11 @@ func _on_body_entered(body: Node) -> void:
 			sprite.offset = Vector2.ZERO
 
 
-func _process(_dt: float) -> void:
+func _sync() -> void:
+	sprite.global_position = Game.to_view(global_position)
 	# em pe o sprite nao gira; caido, gira com o corpo
-	if not knocked:
-		sprite.global_rotation = 0.0
+	sprite.rotation = rotation if knocked else 0.0
+
+
+func _process(_dt: float) -> void:
+	_sync()

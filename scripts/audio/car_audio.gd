@@ -21,6 +21,9 @@ var _crash_stream: AudioStreamWAV
 
 func _ready() -> void:
 	car = get_parent() as Car
+	if car.driver != null:
+		set_process(false)  # carros CPU ficam em silencio (por enquanto)
+		return
 	var gen := AudioStreamGenerator.new()
 	gen.mix_rate = MIX_RATE
 	gen.buffer_length = 0.1

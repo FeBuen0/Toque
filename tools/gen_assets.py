@@ -60,6 +60,11 @@ WALLS = ["ff7fa8", "3ec8c0", "ffd35c", "ff9a4d", "b48cff", "a8e05f", "5fa8ff",
 ROOF_TILE = [hx("c8553d"), hx("b4473a"), hx("d9683f")]
 
 # --------------------------------------------------------------- mundo
+# Camera "na diagonal": o chao e achatado na vertical por VIEW_K e as alturas
+# crescem por HEIGHT_S. Fisica e layout ficam em coordenadas de chao (sem achatar);
+# o jogo converte para a tela com (x, y * VIEW_K).
+VIEW_K = 0.72
+HEIGHT_S = 1.15
 W, H = 2560, 2048
 RW = 56          # largura da rua (2 faixas)
 SW = 10          # calcada
@@ -209,6 +214,15 @@ for x in range(W):
     ground.putpixel((x, ORLA_Y1 - 3), P["white"])
 
 
+# linha de chegada quadriculada na orla
+FINISH_X = 1480
+for yy_ in range(ORLA_Y0 + 4, ORLA_Y1 - 4, 4):
+    for k in range(3):
+        c = P["white"] if ((yy_ // 4) + k) % 2 == 0 else hx("1b1230")
+        gd.rectangle([FINISH_X + k * 4, yy_, FINISH_X + k * 4 + 3, yy_ + 3], fill=c)
+layout["finish_x"] = FINISH_X
+
+
 # faixas de pedestre (zebra)
 def zebra_h(x0, x1, y):  # listras verticais cruzando rua vertical
     for x in range(x0, x1, 5):
@@ -296,7 +310,8 @@ atlas_items = []   # (img, building dict)
 
 
 def add_building(img, x, base_y, w, d, h, kind="house", name=None):
-    b = {"x": x, "y": base_y, "w": w, "d": d, "h": h, "kind": kind}
+    b = {"x": x, "y": base_y, "w": w, "d": d, "h": h, "kind": kind,
+         "dv": img.info["dv"], "hv": img.info["hv"]}
     if name:
         b["name"] = name
     atlas_items.append((img, b))
@@ -331,6 +346,8 @@ def draw_window(dr, x, y, w, h, lit=False, frame=hx("f4ead8")):
 
 
 def draw_house(w, d, h, kind="house", wall=None):
+    d = max(8, round(d * VIEW_K))   # profundidade do telhado na tela
+    h = round(h * HEIGHT_S)         # altura da fachada na tela
     img = Image.new("RGBA", (w, d + h), (0, 0, 0, 0))
     dr = ImageDraw.Draw(img)
     wall = wall or hx(rng.choice(WALLS))
@@ -474,6 +491,7 @@ def draw_house(w, d, h, kind="house", wall=None):
             dr.line([ax - 2, mid - 5, ax + 2, mid - 5], fill=hx("4a4458"))
     # beiral: sombra no topo da fachada
     dr.line([0, d, w - 1, d], fill=(30, 15, 45, 150))
+    img.info["dv"], img.info["hv"] = d, h
     return img
 
 
@@ -565,9 +583,10 @@ for i in range(len(XR) - 1):
             # recorte: rotatoria fica no canto inferior esquerdo -> nada perto dela
             img = draw_house(mw, md, mh, "shop", wall=hx("f7f0e0"))
             idr = ImageDraw.Draw(img)
-            idr.rectangle([mw // 2 - 30, md + 4, mw // 2 + 30, md + 12], fill=hx("e63946"))
+            fy_ = img.info["dv"]
+            idr.rectangle([mw // 2 - 30, fy_ + 4, mw // 2 + 30, fy_ + 12], fill=hx("e63946"))
             for k in range(-26, 27, 4):
-                idr.rectangle([mw // 2 + k, md + 6, mw // 2 + k + 2, md + 10], fill=hx("fff3e0"))
+                idr.rectangle([mw // 2 + k, fy_ + 6, mw // 2 + k + 2, fy_ + 10], fill=hx("fff3e0"))
             add_building(img, x0 + 60, y0 + 4 + md, mw, md, mh, "shop", "Mercado Toque")
             for row_y in (y0 + 120, y0 + 200):
                 for px in range(x0 + 140, x1 - 20, 22):
@@ -637,7 +656,7 @@ layout["props"] = [p for p in layout["props"] if math.hypot(p["x"] - cx, p["y"] 
 add_prop("palm", cx - 8, cy + 6)
 add_prop("palm", cx + 10, cy - 4)
 add_prop("palm", cx - 2, cy - 14)
-layout["walls"].append({"circle": [cx, cy, ROUND_R_IN]})
+layout["walls"].append({"circle": [cx, cy, ROUND_R_IN - 3]})
 for x in range(40, W - 20, 96):
     add_prop("palm", x + rng.randint(-6, 6), CALCADAO_Y1 + 18 + rng.randint(0, 8))
     add_prop("lamp", x + 48, ORLA_Y1 + 6)
@@ -664,6 +683,69 @@ for k in range(16):
 for x in range(200, W - 200, 300):  # quiosques da praia -> cones de obra na orla
     add_prop("cone", x, ORLA_Y0 + 12)
     add_prop("cone", x + 10, ORLA_Y0 + 12)
+
+# --------------------------------------------------------------- circuito (Etapa 2)
+# Tracado principal (linha de corrida) em coordenadas de chao, sentido da corrida.
+MAIN = [(1480, 1640), (2300, 1640), (2420, 1630), (2480, 1580), (2496, 1480), (2496, 900), (2496, 460),
+        (2496, 150), (2480, 90), (2420, 66), (2100, 64), (1650, 64), (1580, 80), (1554, 140), (1552, 560),
+        (1548, 780), (1520, 826), (1460, 832), (1150, 832), (1100, 790), (1056, 766), (1010, 790), (985, 832),
+        (650, 832), (585, 845), (562, 900), (560, 1200), (560, 1560), (575, 1615), (630, 1640)]
+SHORTCUTS = [
+    {"name": "Atalho do Posto", "from": 6, "to": 10,
+     "points": [(2470, 420), (2300, 270), (2140, 120), (2080, 72)]},
+    {"name": "Atalho do Mercado", "from": 14, "to": 18,
+     "points": [(1530, 620), (1440, 662), (1260, 775), (1180, 822)]},
+    {"name": "Trilha da Praça", "from": 22, "to": 26,
+     "points": [(960, 850), (900, 895), (700, 1080), (600, 1170), (570, 1220)]},
+]
+CHECKPOINTS = [(1480, 1640, 70), (2496, 1100, 70), (1800, 64, 70), (1552, 300, 70), (1056, 832, 115),
+               (560, 1400, 70)]
+
+
+def seg_dist(p, a, b):
+    ax, ay = a
+    bx, by = b
+    dx, dy = bx - ax, by - ay
+    t = max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / max(1e-6, dx * dx + dy * dy)))
+    return math.hypot(p[0] - (ax + t * dx), p[1] - (ay + t * dy))
+
+
+def near_shortcut(x, y, margin):
+    for sc in SHORTCUTS:
+        pts = [MAIN[sc["from"]]] + sc["points"] + [MAIN[sc["to"]]]
+        for a, b in zip(pts, pts[1:]):
+            if seg_dist((x, y), a, b) < margin:
+                return True
+    return False
+
+
+# tira obstaculos fixos do caminho dos atalhos (cone pode, e divertido)
+layout["props"] = [p for p in layout["props"] if p["type"] == "cone" or not near_shortcut(p["x"], p["y"], 16)]
+# trilha de terra batida atravessando a praca
+sc = SHORTCUTS[2]
+trail = [MAIN[sc["from"]]] + sc["points"] + [MAIN[sc["to"]]]
+bx0, by0, bx1, by1 = block_rect(1, 2)
+tmask = Image.new("L", (W, H), 0)
+ImageDraw.Draw(tmask).line(trail, fill=255, width=16, joint="curve")
+for (tx_, ty_) in trail:
+    ImageDraw.Draw(tmask).ellipse([tx_ - 8, ty_ - 8, tx_ + 8, ty_ + 8], fill=255)
+clip = Image.new("L", (W, H), 0)
+ImageDraw.Draw(clip).rectangle([bx0, by0, bx1, by1], fill=255)
+tmask = Image.fromarray(np.minimum(np.asarray(tmask), np.asarray(clip)))
+dirt_img = Image.new("RGBA", (W, H), P["dirt"])
+ground.paste(dirt_img, (0, 0), tmask)
+apply_noise(ground, (bx0, by0, bx1 + 1, by1 + 1), 0.06, 2, P["dirt"])
+
+layout["track"] = {
+    "name": "Circuito da Vila",
+    "laps": 3,
+    "prizes": [1500, 800, 400, 0],
+    "main": [list(p) for p in MAIN],
+    "shortcuts": [dict(sc_, points=[list(p) for p in sc_["points"]]) for sc_ in SHORTCUTS],
+    "checkpoints": [list(c) for c in CHECKPOINTS],
+    "grid": [[1440, 1616, 0.0], [1440, 1664, 0.0], [1400, 1616, 0.0], [1400, 1664, 0.0]],
+    "marker": [1250, 1640],
+}
 
 # sombras dos props
 for p in layout["props"]:
@@ -701,6 +783,7 @@ for c in range(3):
 ground = Image.fromarray(garr.astype(np.uint8))
 
 os.makedirs(os.path.join(ROOT, "assets/world"), exist_ok=True)
+ground = ground.resize((W, round(H * VIEW_K)), Image.BOX)
 ground.save(os.path.join(ROOT, "assets/world/ground.png"))
 
 # --------------------------------------------------------------- atlas de predios
@@ -725,6 +808,8 @@ layout["buildings"] = [b for _i, b, _x, _y in placed]
 
 # cobertura do posto (sprite proprio)
 cn = layout["canopy"]
+cn_d = cn["d"]
+cn = dict(cn, d=round(cn_d * VIEW_K))
 cimg = Image.new("RGBA", (cn["w"], cn["d"] + 6), (0, 0, 0, 0))
 cdr = ImageDraw.Draw(cimg)
 cdr.rectangle([0, 0, cn["w"] - 1, cn["d"] - 1], fill=hx("f7f0e0"))
@@ -735,7 +820,9 @@ for k in range(4, cn["w"] - 4, 8):
 cdr.rectangle([0, 0, cn["w"] - 1, cn["d"] - 1], outline=hx("c9bfae"))
 cimg.save(os.path.join(ROOT, "assets/world/canopy.png"))
 
-layout["spawn"] = {"x": XR[1] + 14, "y": 1100, "rot": -math.pi / 2}
+layout["view_k"] = VIEW_K
+layout["height_s"] = HEIGHT_S
+layout["spawn"] = {"x": 1120, "y": 1616, "rot": 0.0}
 layout["zones"] += [
     {"name": "Orla do Pôr do Sol", "rect": [0, ORLA_Y0 - 20, W, 300]},
 ]

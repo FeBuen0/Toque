@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Menu de pausa (ESC).
 
 signal reset_requested
+signal abort_requested
 
 var root: Control
 var _first: Button
@@ -32,8 +33,11 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 6)
 	root.add_child(box)
 	_first = _button(box, "CONTINUAR", _close)
-	_button(box, "VOLTAR PRO INICIO", func() -> void:
+	_button(box, "VOLTAR (R)", func() -> void:
 		reset_requested.emit()
+		_close())
+	_button(box, "ABANDONAR CORRIDA", func() -> void:
+		abort_requested.emit()
 		_close())
 	_button(box, "TELA CHEIA", Game.toggle_fullscreen)
 	_button(box, "SAIR DO JOGO", func() -> void: get_tree().quit())

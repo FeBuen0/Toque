@@ -1,19 +1,33 @@
 extends Node2D
-## Marcas de pneu no chao. Guarda os segmentos mais recentes e redesenha.
+## Marcas de pneu no chao (de todos os carros). Fica num no achatado, entao
+## desenha em coordenadas de chao. Guarda os segmentos mais recentes.
 
-const MAX_SEGMENTS := 5000
+const MAX_SEGMENTS := 6000
 
-var car: Car
+var cars: Array[Car] = []
 var _points := PackedVector2Array()
 var _colors := PackedColorArray()
-var _last: Array = [null, null]
+var _last := {}
 var _dirty := false
 
 
 func _physics_process(_dt: float) -> void:
-	if car == null:
-		return
+	for car in cars:
+		if is_instance_valid(car):
+			_mark(car)
+	cars = cars.filter(func(c: Car) -> bool: return is_instance_valid(c))
+	if _points.size() > MAX_SEGMENTS * 2:
+		_points = _points.slice(_points.size() - MAX_SEGMENTS * 2)
+		_colors = _colors.slice(_colors.size() - MAX_SEGMENTS)
+	if _dirty:
+		_dirty = false
+		queue_redraw()
+
+
+func _mark(car: Car) -> void:
 	var marking := car.skid_amount > 0.25 and car.velocity.length() > 35.0
+	if car.brake > 0.8 and car.forward_speed > 150.0:
+		marking = true
 	var col := Color(0.09, 0.06, 0.14, 0.55)
 	match car.surface:
 		&"areia":
@@ -22,22 +36,24 @@ func _physics_process(_dt: float) -> void:
 			col = Color(0.36, 0.25, 0.14, 0.55)
 	col.a *= clampf(car.skid_amount * 1.4, 0.3, 1.0)
 	var wheels := car.rear_wheels()
-	if car.brake > 0.8 and car.forward_speed > 150.0:
-		marking = true
+	var key := car.get_instance_id()
+	var last: Array = _last.get(key, [null, null])
 	for i in 2:
 		var p: Vector2 = wheels[i]
-		if marking and _last[i] != null and (p - _last[i]).length() < 12.0:
-			_points.append(_last[i])
+		if marking and last[i] != null and (p - last[i]).length() < 12.0:
+			_points.append(last[i])
 			_points.append(p)
 			_colors.append(col)
 			_dirty = true
-		_last[i] = p if marking else null
-	if _points.size() > MAX_SEGMENTS * 2:
-		_points = _points.slice(_points.size() - MAX_SEGMENTS * 2)
-		_colors = _colors.slice(_colors.size() - MAX_SEGMENTS)
-	if _dirty:
-		_dirty = false
-		queue_redraw()
+		last[i] = p if marking else null
+	_last[key] = last
+
+
+func clear_marks() -> void:
+	_points.clear()
+	_colors.clear()
+	_last.clear()
+	queue_redraw()
 
 
 func _draw() -> void:

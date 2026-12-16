@@ -1,17 +1,20 @@
 extends Node
-## Ferramenta de desenvolvimento: dirige o carro sozinho, mede desempenho e
-## tira screenshots. Rodar com:
+## Ferramenta de desenvolvimento: dirige sozinho, testa drift na rotatoria,
+## roda uma corrida inteira com o jogador no "piloto automatico" e tira
+## screenshots. Rodar com:
 ##   godot -- --autoshot=/caminho/saida
 ## (precisa de janela/GPU; no Linux sem tela use xvfb-run)
+
+const CpuDriverScript := preload("res://scripts/race/cpu_driver.gd")
 
 var out_dir := ""
 var world: Node
 var car: Car
 var _t := 0.0
 var _step := 0
-var _t100 := -1.0
-var _accel_start := 0.0
-var _max_kmh := 0.0
+var _e0 := 0.0
+var _done := {}
+var _crashes := 0
 
 
 func _ready() -> void:
@@ -25,11 +28,17 @@ func _ready() -> void:
 func _shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
-	img.save_png(out_dir.path_join(name + ".png"))
 	var big := img.duplicate()
 	big.resize(img.get_width() * 3, img.get_height() * 3, Image.INTERPOLATE_NEAREST)
-	big.save_png(out_dir.path_join(name + "_3x.png"))
+	big.save_png(out_dir.path_join(name + ".png"))
 	print("shot ", name)
+
+
+func _once(key: String, cond: bool) -> bool:
+	if cond and not _done.has(key):
+		_done[key] = true
+		return true
+	return false
 
 
 func _press(action: String, on: bool) -> void:
@@ -52,85 +61,89 @@ func _physics_process(dt: float) -> void:
 			world = null
 			return
 		car = world.car
+		car.crashed.connect(func(_s: float) -> void: _crashes += 1)
 	_t += dt
+	var e := _t - _e0
 	match _step:
 		0:
-			if _t > 1.5:
-				_step = 1
+			if _once("titulo", _t > 1.5):
 				_shot("01_titulo")
-		1:
 			if _t > 2.0:
-				for c in world.get_children():
-					if c.has_signal("started"):
-						c._leaving = true
-						c.started.emit()
-				# teste de aceleracao numa reta longa da orla
-				_place(Vector2(200, 1616), 0.0)
-				_press("acelerar", true)
-				_accel_start = _t
+				var title := world.get_node("Title")
+				title._leaving = true
+				title.started.emit()
+				_step = 1
+				_e0 = _t
+		1:
+			# rotatoria: entra de lado e tenta dar a volta inteira no drift
+			if e < 0.05:
+				_place(Vector2(1056 + 58, 832), -PI / 2, 55.0)
+				_crashes = 0
+				var d: CpuDriver = CpuDriverScript.new()
+				for k in 16:
+					var a := -float(k) / 16.0 * TAU
+					d.path.append(Vector2(1056, 832) + Vector2(cos(a), sin(a)) * 58.0)
+				d.drifter = true
+				d.corner_courage = 1.3
+				d.reset_progress(car.global_position)
+				car.driver = d
+				_press("freio_de_mao", false)
+			if _once("rot", e > 1.4):
+				_shot("02_drift_rotatoria")
+			if e > 1.0 and e < 5.0:
+				set_meta("vsum", float(get_meta("vsum", 0.0)) + car.speed_kmh() * dt)
+				if car.drifting:
+					set_meta("dsum", float(get_meta("dsum", 0.0)) + dt)
+			if e > 5.0:
+				print("rotatoria: vel media %.0f km/h, batidas %d, tempo de lado %.1fs de 4s" % [
+					float(get_meta("vsum", 0.0)) / 4.0, _crashes, float(get_meta("dsum", 0.0))])
+				car.driver = null
 				_step = 2
+				_e0 = _t
 		2:
-			var k := car.speed_kmh()
-			_max_kmh = maxf(_max_kmh, k)
-			if _t100 < 0.0 and k >= 100.0:
-				_t100 = _t - _accel_start
-				print("0-100 km/h: %.2f s" % _t100)
-			if _t - _accel_start > 3.0 and _step == 2 and not has_meta("s2"):
-				set_meta("s2", true)
-				_shot("02_orla_acelerando")
-			if _t - _accel_start > 9.0:
-				print("vel max em 9s: %.1f km/h, marcha %d" % [_max_kmh, car.gear])
-				_press("acelerar", false)
-				_place(Vector2(1260, 640), 0.0, 75.0)
-				_press("acelerar", true)
-				_step = 3
-				_accel_start = _t
-		3:
-			# drift no estacionamento: freio de mao + volante
-			var e := _t - _accel_start
-			_press("esquerda", e > 0.4 and e < 2.6)
-			_press("freio_de_mao", e > 0.4 and e < 0.85)
-			if e > 0.75 and not has_meta("s3"):
-				set_meta("s3", true)
-				_shot("03_drift_estacionamento")
-			if e > 1.05 and not has_meta("s3a"):
-				set_meta("s3a", true)
-				print("drift? ", car.drifting, " skid ", car.skid_amount, " lat ", car.lateral_speed)
-				_shot("03b_drift")
-			if e > 2.2 and not has_meta("s3b"):
-				set_meta("s3b", true)
-				_shot("04_drift_fumaca")
-			if e > 3.0:
-				_press("esquerda", false)
-				_press("acelerar", false)
-				_place(Vector2(1056 + 58, 860), -PI / 2, 45.0)
-				_press("acelerar", true)
-				_step = 4
-				_accel_start = _t
-		4:
-			var e := _t - _accel_start
-			if e > 0.9 and not has_meta("s4"):
-				set_meta("s4", true)
-				_shot("05_rotatoria")
-			if e > 1.2:
-				_press("acelerar", false)
-				_place(Vector2(500, 1250), 0.0, 40.0)
-				_step = 5
-				_accel_start = _t
-		5:
-			var e := _t - _accel_start
-			if e > 0.8 and not has_meta("s5"):
-				set_meta("s5", true)
-				_shot("06_bairro")
+			if e < 0.05:
+				_place(Vector2(600, 1100), -PI / 2, 40.0)
+			if _once("bairro", e > 0.8):
+				_shot("03_bairro")
 			if e > 1.0:
-				_place(Vector2(2140, 330), 0.0, 20.0)
-				_step = 6
-				_accel_start = _t
-		6:
-			var e := _t - _accel_start
-			if e > 0.8 and not has_meta("s6"):
-				set_meta("s6", true)
-				_shot("07_posto")
-			if e > 1.2:
-				print("pronto")
+				_place(Vector2(1180, 1640), 0.0, 0.0)
+				_step = 3
+				_e0 = _t
+		3:
+			if _once("marcador", e > 0.6):
+				_shot("04_marcador_corrida")
+			if e > 0.8:
+				world.race.start_race()
+				# jogador no piloto automatico (linha principal, sem atalhos)
+				var d: CpuDriver = CpuDriverScript.new()
+				d.path = world.race.build_path([])
+				d.corner_courage = 0.95
+				d.reset_progress(car.global_position)
+				car.driver = d
+				_step = 4
+				_e0 = _t
+		4:
+			if _once("largada", e > 1.6):
+				_shot("05_largada")
+			if _once("corrida", e > 12.0):
+				_shot("06_corrida")
+			if _once("corrida2", e > 30.0):
+				_shot("07_corrida2")
+			if int(e) % 10 == 0 and _once("log%d" % int(e), true):
+				var s := ""
+				for r in world.race.standings():
+					s += "%s(v%d cp%d %.0fkm/h) " % [r["name"], r["lap"], r["next_cp"], r["car"].speed_kmh()]
+				print("t=%d %s" % [int(e), s])
+			if world.race.hud.results_visible():
+				for r in world.race.standings():
+					print("RESULT %s %s %.2f" % [r["name"], r["finished"], r["finish_time"]])
+				_step = 5
+				_e0 = _t
+			if e > 300.0:
+				print("TIMEOUT")
+				get_tree().quit()
+		5:
+			if _once("res", e > 0.3):
+				_shot("08_resultado")
+			if e > 0.8:
 				get_tree().quit()

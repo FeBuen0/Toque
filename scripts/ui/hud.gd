@@ -47,7 +47,7 @@ func setup(c: Car) -> void:
 	zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	zone_label.size = Vector2(480, 12)
 	help_label = _label(Vector2(6, 270 - 46), 8, Color(1, 0.95, 0.88, 0.9))
-	help_label.text = "WASD/SETAS dirigir   ESPACO freio de mao\nH buzina   R voltar   ESC pausa   F11 tela cheia\nDica: freio de mao na curva = DRIFT!"
+	help_label.text = "WASD/SETAS dirigir   ESPACO freio de mao\nH buzina   R voltar   ESC pausa   F11 tela cheia\nCorrida: pare no anel CORRIDA da orla e aperte ENTER"
 	car.crashed.connect(_on_crash)
 
 
@@ -66,6 +66,10 @@ func _label(pos: Vector2, size: int, col: Color, big := false) -> Label:
 func show_hud() -> void:
 	root.visible = true
 	_help_timer = 14.0
+
+
+func hide_help() -> void:
+	_help_timer = minf(_help_timer, 0.5)
 
 
 func set_zone(z: String) -> void:

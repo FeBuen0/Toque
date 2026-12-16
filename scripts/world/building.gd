@@ -1,45 +1,46 @@
 class_name Building
 extends Node2D
-## Casa/predio em vista 3/4: a origem e a base da fachada (borda sul).
-## Fica transparente quando o carro passa "atras" dele.
+## Casa/predio em vista 3/4. Este no (o desenho) fica na tela, na base da
+## fachada; a colisao fica no chao (coordenadas de fisica), em outro no.
+## Fica transparente quando um carro passa "atras" dele.
 
-var footprint := Rect2()   ## area que ocupa no chao (coordenadas do mundo)
-var height := 0.0
+var footprint := Rect2()   ## area que ocupa no chao (fisica)
+var screen_rect := Rect2() ## area que o desenho cobre na tela
 var sprite: Sprite2D
 var target: Node2D
 
 
-func setup(tex: Texture2D, data: Dictionary) -> void:
+func setup(tex: Texture2D, data: Dictionary, physics_parent: Node) -> void:
 	var w: float = data["w"]
 	var d: float = data["d"]
-	height = data["h"]
-	position = Vector2(data["x"], data["y"])
-	footprint = Rect2(position.x, position.y - d, w, d)
+	var dv: float = data["dv"]
+	var hv: float = data["hv"]
+	var base := Vector2(data["x"], data["y"])
+	position = Game.to_view(base)
+	footprint = Rect2(base.x, base.y - d, w, d)
+	screen_rect = Rect2(position.x - 6, position.y - dv - hv - 4, w + 12, dv + hv + 4)
 	sprite = Sprite2D.new()
 	sprite.texture = tex
 	sprite.region_enabled = true
 	var r: Array = data["region"]
 	sprite.region_rect = Rect2(r[0], r[1], r[2], r[3])
 	sprite.centered = false
-	sprite.offset = Vector2(0, -(d + height))
+	sprite.offset = Vector2(0, -(dv + hv))
 	add_child(sprite)
 	var body := StaticBody2D.new()
+	body.position = base
 	var shape := CollisionShape2D.new()
 	var rect := RectangleShape2D.new()
 	rect.size = Vector2(w, d)
 	shape.shape = rect
 	shape.position = Vector2(w / 2.0, -d / 2.0)
 	body.add_child(shape)
-	add_child(body)
+	physics_parent.add_child(body)
 
 
 func _process(dt: float) -> void:
 	if target == null:
 		return
-	var p := target.global_position
-	# area da tela coberta pelo predio que fica "na frente" do carro
-	var hidden_zone := Rect2(footprint.position.x - 6, footprint.position.y - height - 4,
-		footprint.size.x + 12, footprint.size.y + height + 4)
-	var behind := hidden_zone.has_point(p) and p.y < position.y
-	var a := 0.45 if behind else 1.0
-	sprite.modulate.a = move_toward(sprite.modulate.a, a, dt * 4.0)
+	var p := Game.to_view(target.global_position)
+	var behind := screen_rect.has_point(p) and p.y < position.y
+	sprite.modulate.a = move_toward(sprite.modulate.a, 0.45 if behind else 1.0, dt * 4.0)

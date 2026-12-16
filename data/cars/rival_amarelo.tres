@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="CarStats" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/car/car_stats.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/car/rival_amarelo.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Vespa Amarela"
+description = "Hatch esperto da Lia. Conhece todos os atalhos do bairro."
+sheet = ExtResource("2")
+layers = 11
+top_speed_kmh = 140.0
+engine_accel = 73.0
+rolling_drag = 0.05
+air_drag = 0.00022
+brake_decel = 125.0
+lateral_grip = 440.0
+drift_grip = 0.4
+handbrake_grip = 0.18
+steer_rate = 3.0
+steer_response = 14.0
+shift_time = 0.12

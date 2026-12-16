@@ -3,6 +3,10 @@ extends Node
 ## Mais tarde guarda dinheiro, garagem e save (Etapas 3+).
 
 const PX_PER_METER := 6.0
+## Camera na diagonal: o chao aparece achatado na vertical (mesmo valor de
+## VIEW_K/HEIGHT_S em tools/gen_assets.py). Fisica usa coordenadas de chao.
+const VIEW_K := 0.72
+const HEIGHT_S := 1.15
 
 var font_small: FontFile
 var font_big: FontFile
@@ -86,6 +90,11 @@ func toggle_fullscreen() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+## Converte um ponto do chao (fisica) para a tela.
+static func to_view(p: Vector2) -> Vector2:
+	return Vector2(p.x, p.y * VIEW_K)
 
 
 static func px_to_kmh(px_per_s: float) -> float:

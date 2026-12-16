@@ -32,13 +32,15 @@ var skid_amount := 0.0
 
 ## Funcao fornecida pelo mundo: (Vector2) -> StringName do piso.
 var surface_query: Callable
+## Piloto CPU (opcional). Se existir, ele controla acelerador/freio/volante.
+var driver: Object = null
 
 const SURFACES := {
 	&"asfalto": {"grip": 1.0, "drag": 0.0},
 	&"calcada": {"grip": 0.95, "drag": 0.05},
-	&"terra": {"grip": 0.7, "drag": 0.5},
-	&"grama": {"grip": 0.62, "drag": 0.7},
-	&"areia": {"grip": 0.45, "drag": 1.3},
+	&"terra": {"grip": 0.72, "drag": 0.2},
+	&"grama": {"grip": 0.62, "drag": 0.4},
+	&"areia": {"grip": 0.45, "drag": 0.9},
 }
 
 var _drift_timer := 0.0
@@ -59,6 +61,9 @@ func speed_kmh() -> float:
 
 
 func _read_input(dt: float) -> void:
+	if driver != null and controls_enabled:
+		driver.update_inputs(self, dt)
+		return
 	if not controls_enabled:
 		throttle = move_toward(throttle, 0.0, dt * 4.0)
 		brake = 0.0
@@ -71,7 +76,7 @@ func _read_input(dt: float) -> void:
 	# teclado e binario: suaviza para o volante nao ficar "duro"
 	throttle = move_toward(throttle, t, dt * 6.0)
 	brake = move_toward(brake, b, dt * 8.0)
-	var steer_speed := 7.0 if absf(s) > absf(steer) else 10.0
+	var steer_speed := 9.0 if absf(s) > absf(steer) else 13.0
 	steer = move_toward(steer, s, dt * steer_speed)
 	handbrake = Input.is_action_pressed("freio_de_mao")
 
@@ -96,8 +101,8 @@ func _physics_process(dt: float) -> void:
 	var accel := 0.0
 	if throttle > 0.01:
 		if vf >= -8.0:
-			if shift_timer <= 0.0:
-				accel += _engine_force() * throttle
+			# na troca de marcha a forca cai, mas nao some (troca mais suave)
+			accel += _engine_force() * throttle * (0.45 if shift_timer > 0.0 else 1.0)
 		else:
 			accel += stats.brake_decel * throttle
 	if brake > 0.01:
@@ -137,6 +142,10 @@ func _physics_process(dt: float) -> void:
 	var max_corr := stats.lateral_grip * grip_mult * dt
 	var corr := clampf(-vl, -max_corr, max_corr)
 	vl += corr
+	# no drift, parte da velocidade lateral vira velocidade pra frente:
+	# o carro mantem o embalo de lado (da pra fazer a rotatoria inteira de lado)
+	if (drifting or handbrake) and vf > 20.0:
+		vf += absf(corr) * (0.5 if throttle > 0.3 else 0.3)
 	var saturated := absf(-vl) > 0.5
 	skid_amount = clampf(absf(vl) / 80.0, 0.0, 1.0) if saturated else 0.0
 
@@ -154,7 +163,7 @@ func _physics_process(dt: float) -> void:
 			drift_started.emit()
 	elif not slipping:
 		_drift_timer = 0.0
-		if drifting and (absf(vl) < 12.0 or spd < 35.0):
+		if drifting and (absf(vl) < 12.0 or spd < 25.0):
 			drifting = false
 			drift_ended.emit()
 
@@ -186,9 +195,7 @@ func _update_gearbox(vf: float, top: float, dt: float) -> void:
 		target_rpm = maxf(target_rpm, lerpf(target_rpm, stats.redline_rpm * 0.95, throttle * 0.6))
 	if absf(vf) < 20.0 and throttle > 0.1:
 		target_rpm = maxf(target_rpm, stats.idle_rpm + 2600.0 * throttle)
-	if shift_timer > 0.0:
-		target_rpm *= 0.82
-	rpm = lerpf(rpm, target_rpm, 1.0 - exp(-14.0 * dt))
+	rpm = lerpf(rpm, target_rpm, 1.0 - exp(-9.0 * dt))
 	if gear >= n and speed >= gtop * 0.995 and throttle > 0.1:
 		rpm = stats.redline_rpm - randf() * 300.0  # limitador "batendo"
 	if shift_timer > 0.0:
@@ -213,6 +220,12 @@ func _move_and_collide_world(_dt: float) -> void:
 		var into := -pre.dot(n)
 		if into > worst:
 			worst = into
+		var other := c.get_collider() as Car
+		if other and into > 5.0:
+			# encostou em outro carro: empurra ele e perde um pouco
+			other.velocity += -n * into * 0.45
+			velocity += n * into * 0.25
+			continue
 		if into > 25.0:
 			# quica um pouco e perde velocidade
 			velocity += n * into * 0.35

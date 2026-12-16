@@ -1,5 +1,6 @@
 extends Camera2D
 ## Camera que segue o carro olhando um pouco para frente, com tremida em batidas.
+## Trabalha na tela (chao achatado por Game.VIEW_K).
 
 var target: Car
 var _look := Vector2.ZERO
@@ -10,8 +11,8 @@ var _pos := Vector2.ZERO
 func snap_to_target() -> void:
 	if target:
 		_look = Vector2.ZERO
-		_pos = target.global_position
-		global_position = _pos
+		_pos = Game.to_view(target.global_position)
+		global_position = _pos.round()
 		reset_smoothing()
 
 
@@ -26,7 +27,7 @@ func _physics_process(dt: float) -> void:
 	var ahead := target.velocity * 0.32
 	ahead = ahead.limit_length(90.0)
 	_look = _look.lerp(ahead, 1.0 - exp(-2.5 * dt))
-	_pos = _pos.lerp(target.global_position + _look, 1.0 - exp(-9.0 * dt))
+	_pos = _pos.lerp(Game.to_view(target.global_position + _look), 1.0 - exp(-9.0 * dt))
 	global_position = _pos.round()  # camera em pixel inteiro: sem tremedeira na pixel art
 	_shake = move_toward(_shake, 0.0, dt * 8.0)
 	offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake

@@ -1,0 +1,311 @@
+extends Node
+## Corrida de rua: largada com semaforo, checkpoints, voltas, posicoes,
+## pilotos CPU e premio em dinheiro. O tracado vem de layout.json ("track").
+## Para comecar, o jogador para no marcador da orla e aperta ENTER.
+
+const CpuDriverScript := preload("res://scripts/race/cpu_driver.gd")
+const RaceHudScript := preload("res://scripts/ui/race_hud.gd")
+
+enum State { IDLE, COUNTDOWN, RACING, FINISHED }
+
+## Rivais: cada um com carro e estilo fixos (independentes do jogador).
+const RIVALS := [
+	{"name": "Zé Turbina", "car": "res://data/cars/rival_azul.tres", "color": Color("3a86ff"),
+		"courage": 0.8, "drifter": false, "mistakes": 0.8, "offset": -6.0, "shortcuts": []},
+	{"name": "Lia Atalho", "car": "res://data/cars/rival_amarelo.tres", "color": Color("ffbe0b"),
+		"courage": 0.84, "drifter": false, "mistakes": 1.2, "offset": 5.0, "shortcuts": [0, 1]},
+	{"name": "Kiko Drift", "car": "res://data/cars/rival_roxo.tres", "color": Color("b06cff"),
+		"courage": 0.9, "drifter": true, "mistakes": 2.5, "offset": 0.0, "shortcuts": [2]},
+]
+
+var world: Node
+var track: Dictionary
+var state := State.IDLE
+var racers: Array = []      ## [{car, name, color, next_cp, lap, finished, finish_time, is_player}]
+var race_time := 0.0
+var countdown := 0.0
+var checkpoints: Array = [] ## [Vector2 pos, float radius]
+var main_path := PackedVector2Array()
+var marker := Vector2.ZERO
+var hud: CanvasLayer
+var guide: Node2D
+var _finish_order: Array = []
+var _player_finish_t := -1.0
+var _marker_label: Node2D
+var _t := 0.0
+
+
+func setup(w: Node) -> void:
+	world = w
+	track = world.layout["track"]
+	for p in track["main"]:
+		main_path.append(Vector2(p[0], p[1]))
+	for c in track["checkpoints"]:
+		checkpoints.append([Vector2(c[0], c[1]), float(c[2])])
+	marker = Vector2(track["marker"][0], track["marker"][1])
+
+	guide = Node2D.new()
+	guide.name = "RaceGuide"
+	guide.draw.connect(_draw_guide)
+	world.ground_fx.add_child(guide)
+
+	_marker_label = Node2D.new()
+	_marker_label.position = Game.to_view(marker)
+	var l := Label.new()
+	l.text = "CORRIDA"
+	l.add_theme_font_override("font", Game.font_big)
+	l.add_theme_font_size_override("font_size", 8)
+	l.add_theme_color_override("font_color", Color("ffd166"))
+	l.add_theme_color_override("font_outline_color", Color("1b1230"))
+	l.add_theme_constant_override("outline_size", 4)
+	l.position = Vector2(-28, -34)
+	_marker_label.add_child(l)
+	world.entities.add_child(_marker_label)
+
+	hud = CanvasLayer.new()
+	hud.set_script(RaceHudScript)
+	hud.layer = 21
+	world.add_child(hud)
+	hud.setup(self)
+
+
+func is_racing() -> bool:
+	return state == State.COUNTDOWN or state == State.RACING
+
+
+func player_near_marker() -> bool:
+	var c: Car = world.car
+	return state == State.IDLE and c.controls_enabled and c.global_position.distance_to(marker) < 40.0
+
+
+## Caminho de um piloto: tracado principal com os atalhos que ele conhece.
+func build_path(shortcut_ids: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var i := 0
+	var n := main_path.size()
+	while i < n:
+		out.append(main_path[i])
+		var took := false
+		for sid in shortcut_ids:
+			var sc: Dictionary = track["shortcuts"][sid]
+			if int(sc["from"]) == i:
+				for p in sc["points"]:
+					out.append(Vector2(p[0], p[1]))
+				i = int(sc["to"])
+				took = true
+				break
+		if not took:
+			i += 1
+	return out
+
+
+# ------------------------------------------------------------------ largada
+func start_race() -> void:
+	_clear_rivals()
+	world.skids.clear_marks()
+	racers.clear()
+	_finish_order.clear()
+	_player_finish_t = -1.0
+	race_time = 0.0
+	var grid: Array = track["grid"]
+	for k in RIVALS.size():
+		var r: Dictionary = RIVALS[k]
+		var d: CpuDriver = CpuDriverScript.new()
+		d.name = r["name"]
+		d.color = r["color"]
+		d.corner_courage = r["courage"]
+		d.drifter = r["drifter"]
+		d.mistakes_per_min = r["mistakes"]
+		d.line_offset = r["offset"]
+		d.path = build_path(r["shortcuts"])
+		var c: Car = world.spawn_car(load(r["car"]), d)
+		var g: Array = grid[k]
+		c.reset_to(Vector2(g[0], g[1]), g[2])
+		c.controls_enabled = false
+		d.reset_progress(c.global_position)
+		racers.append({"car": c, "name": r["name"], "color": r["color"], "next_cp": 1, "lap": 0,
+			"finished": false, "finish_time": 0.0, "is_player": false, "driver": d})
+	var pg: Array = grid[RIVALS.size()]
+	var player: Car = world.car
+	player.reset_to(Vector2(pg[0], pg[1]), pg[2])
+	player.controls_enabled = false
+	world.camera.snap_to_target()
+	racers.append({"car": player, "name": "Você", "color": Color("fff3e0"), "next_cp": 1, "lap": 0,
+		"finished": false, "finish_time": 0.0, "is_player": true, "driver": null})
+	state = State.COUNTDOWN
+	countdown = 3.6
+	hud.on_race_start()
+	world.hud.hide_help()
+
+
+func _clear_rivals() -> void:
+	for r in racers:
+		if not r["is_player"] and is_instance_valid(r["car"]):
+			r["car"].queue_free()
+
+
+func abort() -> void:
+	if state == State.IDLE:
+		return
+	_clear_rivals()
+	racers.clear()
+	state = State.IDLE
+	world.car.controls_enabled = true
+	hud.on_race_end()
+
+
+func reset_player() -> void:
+	for r in racers:
+		if r["is_player"]:
+			_respawn(r)
+
+
+## Coloca o carro no ultimo checkpoint, virado para o proximo trecho.
+func _respawn(r: Dictionary) -> void:
+	var n := checkpoints.size()
+	var last_cp: int = (int(r["next_cp"]) - 1 + n) % n
+	var pos: Vector2 = checkpoints[last_cp][0]
+	var best := 0
+	var bd := INF
+	for i in main_path.size():
+		var d := main_path[i].distance_to(pos)
+		if d < bd:
+			bd = d
+			best = i
+	var ahead := main_path[(best + 1) % main_path.size()]
+	var c: Car = r["car"]
+	c.reset_to(main_path[best], (ahead - main_path[best]).angle())
+	if r["driver"]:
+		r["driver"].reset_progress(c.global_position)
+
+
+# ------------------------------------------------------------------ andamento
+func _physics_process(dt: float) -> void:
+	_t += dt
+	_marker_label.visible = state == State.IDLE
+	guide.queue_redraw()
+	match state:
+		State.IDLE:
+			return
+		State.COUNTDOWN:
+			countdown -= dt
+			if countdown <= 0.6:
+				state = State.RACING
+				for r in racers:
+					r["car"].controls_enabled = true
+				hud.on_go()
+		State.RACING, State.FINISHED:
+			race_time += dt
+			for r in racers:
+				if not r["finished"]:
+					_update_checkpoints(r)
+			if state == State.FINISHED and race_time - _player_finish_t > 1.2 and not hud.results_visible():
+				_show_results()
+
+
+func _update_checkpoints(r: Dictionary) -> void:
+	var c: Car = r["car"]
+	var cp: Array = checkpoints[r["next_cp"]]
+	if c.global_position.distance_to(cp[0]) < cp[1]:
+		if r["next_cp"] == 0:
+			r["lap"] += 1
+			if r["is_player"]:
+				hud.on_lap(r["lap"], int(track["laps"]))
+			if r["lap"] >= int(track["laps"]):
+				r["finished"] = true
+				r["finish_time"] = race_time
+				_finish_order.append(r)
+				if r["is_player"]:
+					state = State.FINISHED
+					_player_finish_t = race_time
+					c.controls_enabled = false
+					c.driver = null
+				else:
+					c.controls_enabled = false
+		r["next_cp"] = (r["next_cp"] + 1) % checkpoints.size()
+
+
+## Quanto o piloto ja andou na corrida (para ordenar as posicoes).
+func progress(r: Dictionary) -> float:
+	if r["finished"]:
+		return 1000.0 - _finish_order.find(r)
+	var n := checkpoints.size()
+	var nxt: int = r["next_cp"]
+	var prev: int = (nxt - 1 + n) % n
+	var a: Vector2 = checkpoints[prev][0]
+	var b: Vector2 = checkpoints[nxt][0]
+	var c: Car = r["car"]
+	var seg := maxf(a.distance_to(b), 1.0)
+	var frac := clampf(1.0 - c.global_position.distance_to(b) / seg, 0.0, 1.0)
+	return float(r["lap"]) * n + prev + frac
+
+
+func standings() -> Array:
+	var list := racers.duplicate()
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return progress(a) > progress(b))
+	return list
+
+
+func player_racer() -> Dictionary:
+	for r in racers:
+		if r["is_player"]:
+			return r
+	return {}
+
+
+func _show_results() -> void:
+	var st := standings()
+	var prizes: Array = track["prizes"]
+	var pos := st.find(player_racer())
+	var prize: int = prizes[pos] if pos < prizes.size() else 0
+	Game.money += prize
+	hud.show_results(st, prize)
+
+
+func finish_and_return(restart: bool) -> void:
+	_clear_rivals()
+	racers.clear()
+	state = State.IDLE
+	world.car.controls_enabled = true
+	hud.on_race_end()
+	if restart:
+		start_race()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("confirmar") and player_near_marker() and world.car.velocity.length() < 60.0:
+		start_race()
+		get_viewport().set_input_as_handled()
+
+
+# ------------------------------------------------------------------ desenho no chao
+func _draw_guide() -> void:
+	if state == State.IDLE:
+		# marcador da corrida: anel pulsante na orla
+		var pulse := 0.5 + 0.5 * sin(_t * 4.0)
+		guide.draw_arc(marker, 26.0 + pulse * 4.0, 0, TAU, 32, Color(1.0, 0.82, 0.4, 0.8), 2.0)
+		guide.draw_arc(marker, 18.0, 0, TAU, 24, Color(1.0, 0.36, 0.56, 0.6), 1.0)
+		return
+	# setas no chao ao longo do tracado
+	var n := main_path.size()
+	for i in n:
+		var a := main_path[i]
+		var b := main_path[(i + 1) % n]
+		var len := a.distance_to(b)
+		var dir := (b - a) / maxf(len, 1.0)
+		var side := dir.orthogonal()
+		var d := 40.0
+		while d < len - 20.0:
+			var p := a + dir * d
+			var col := Color(1.0, 0.85, 0.45, 0.35)
+			guide.draw_line(p - dir * 4.0 + side * 5.0, p + dir * 2.0, col, 2.0)
+			guide.draw_line(p - dir * 4.0 - side * 5.0, p + dir * 2.0, col, 2.0)
+			d += 90.0
+	# proximo checkpoint do jogador
+	var pr := player_racer()
+	if pr.is_empty() or pr["finished"]:
+		return
+	var cp: Array = checkpoints[pr["next_cp"]]
+	var pulse := 0.5 + 0.5 * sin(_t * 6.0)
+	var r: float = minf(cp[1], 60.0)
+	guide.draw_arc(cp[0], r - 4.0 + pulse * 3.0, 0, TAU, 40, Color(1.0, 0.36, 0.56, 0.75), 2.0)
