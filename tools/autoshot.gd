@@ -404,4 +404,33 @@ func _physics_process(dt: float) -> void:
 			if _once("trofeus", e > 1.2):
 				_shot("27_sala_trofeus")
 			if e > 1.5:
+				_step = 33
+				_e0 = _t
+		33:
+			# imobiliaria: compra a casa 2 e mostra a casa nova em 3D com os carros
+			if _once("imob", e > 0.1):
+				Game.money = 200000
+				world.casa.mode = 8
+				world.casa.sub_cursor = 1
+			if _once("imob_shot", e > 0.5):
+				_shot("28_imobiliaria")
+				world.casa._accept()
+				print("casa comprada: %d, vagas %d, carros %d" % [Game.house, Game.max_cars(), Game.cars.size()])
+			if _once("home3d", e > 0.8):
+				Game.add_car("rival_roxo")
+				Game.add_car("rival_azul")
+				var h := Home3D.new()
+				add_child(h)
+				h.layer = 60
+			if _once("home3d_shot", e > 2.5):
+				_shot("29_casa2_carros")
+			if _once("home3d_3", e > 2.6):
+				Game.house = 2
+				Game.add_car("rival_amarelo")
+				for ch in get_children():
+					if ch is Home3D:
+						ch.rebuild()
+			if _once("home3d_shot3", e > 4.5):
+				_shot("30_casa3_carros")
+			if e > 4.8:
 				get_tree().quit()

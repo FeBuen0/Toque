@@ -29,7 +29,16 @@ const MODELS := {
 	"rival_azul": {"res": "res://data/cars/rival_azul.tres", "value": 12000},
 	"rival_roxo": {"res": "res://data/cars/rival_roxo.tres", "value": 18000},
 }
-const MAX_CARS := 4
+const MAX_CARS := 6  ## maximo absoluto (casa 3); o limite real vem da casa
+## Casas do jogador (Etapa 7): mais vagas = mais carros. Compra no computador.
+const HOUSES := [
+	{"name": "CASA DA VILA", "slots": 3, "price": 0,
+		"desc": "Sobradinho com garagem pra 2 carros e 1 vaga na rua."},
+	{"name": "SOBRADO DO BAIRRO", "slots": 5, "price": 25000,
+		"desc": "Garagem pra 3 carros, varanda com rede e 2 vagas na rua."},
+	{"name": "CASA DA PRAIA", "slots": 6, "price": 90000,
+		"desc": "Casa moderna com piscina e garagem pra 4 carros."},
+]
 ## Carro em uso (os campos abaixo sao sempre os do carro atual).
 var PLAYER_BASE: CarStats = preload("res://data/cars/brasinha.tres")
 ## Garagem (Etapa 5): todos os carros do jogador. Cada um guarda modelo,
@@ -37,6 +46,9 @@ var PLAYER_BASE: CarStats = preload("res://data/cars/brasinha.tres")
 ## variaveis soltas (installed, condition...) e e guardado ao trocar.
 var cars: Array = []
 var current := 0
+var house := 0  ## indice em HOUSES
+var map_id := "vila"     ## mapa carregado no mundo (bairro ou autodromo)
+var pending := {}        ## o que fazer quando o mundo recarregar em outro mapa
 var _uid_next := 1
 ## Ofertas do ferro-velho (mudam depois de cada corrida).
 var junk: Array = []
@@ -178,7 +190,7 @@ func _ready() -> void:
 	_setup_input()
 	_setup_fonts()
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--autoshot=") or a == "--nosave" or a.begins_with("--racebench="):
+		if a.begins_with("--autoshot=") or a == "--nosave" or a.begins_with("--racebench=") or a.begins_with("--trackshot="):
 			save_enabled = false
 	_setup_audio()
 	load_game()
@@ -193,6 +205,17 @@ func _ready() -> void:
 			var tool_script: Script = load("res://tools/autoshot.gd")
 			var n := Node.new()
 			n.set_script(tool_script)
+			add_child.call_deferred(n)
+		if a.begins_with("--trackshot="):
+			# ferramenta de dev: abre o autodromo direto e fotografa
+			if a.ends_with(",vila"):
+				map_id = "vila"
+				pending = {"what": "role"}
+			else:
+				map_id = "autodromo"
+				pending = {"what": "race", "race": "autodromo"}
+			var n := Node.new()
+			n.set_script(load("res://tools/trackshot.gd"))
 			add_child.call_deferred(n)
 		if a.begins_with("--racebench="):
 			# ferramenta de dev: corrida sem tela, mede tempos dos rivais
@@ -405,7 +428,7 @@ func save_game() -> void:
 		"version": 3, "money": money, "best_drift": best_drift, "owned": owned,
 		"cosmetics_owned": cosmetics_owned, "country": country,
 		"cars": cars, "current": current, "uid_next": _uid_next, "junk": junk, "pink_won": pink_won,
-		"difficulty": difficulty, "rep": rep, "bosses_beaten": bosses_beaten, "career": career,
+		"difficulty": difficulty, "rep": rep, "bosses_beaten": bosses_beaten, "house": house, "career": career,
 	}
 	_store_current()
 	if livery:
@@ -432,6 +455,7 @@ func load_game() -> void:
 		difficulty = "normal"
 	rep = int(data.get("rep", 0))
 	bosses_beaten = data.get("bosses_beaten", [])
+	house = clampi(int(data.get("house", 0)), 0, HOUSES.size() - 1)
 	var cr: Dictionary = data.get("career", {})
 	for k in career:
 		career[k] = int(cr.get(k, 0))
@@ -456,6 +480,8 @@ func load_game() -> void:
 		pink_won = data.get("pink_won", [])
 	if cars.is_empty():
 		cars = [_new_record("brasinha")]
+	while cars.size() > max_cars() and house < HOUSES.size() - 1:
+		house += 1  # save antigo com mais carros que vagas: ganha a casa que cabe
 	_load_current(clampi(current, 0, cars.size() - 1))
 
 
@@ -511,7 +537,7 @@ func select_car(i: int) -> void:
 
 ## Coloca um carro novo na garagem. cond = estado de cada parte (0..1).
 func add_car(model: String, cond: Dictionary = {}, rusty := false) -> bool:
-	if cars.size() >= MAX_CARS:
+	if cars.size() >= max_cars():
 		return false
 	_store_current()
 	var rec := _new_record(model)
@@ -520,6 +546,23 @@ func add_car(model: String, cond: Dictionary = {}, rusty := false) -> bool:
 	rec["rusty"] = rusty
 	cars.append(rec)
 	return true
+
+
+func max_cars() -> int:
+	return int(HOUSES[clampi(house, 0, HOUSES.size() - 1)]["slots"])
+
+
+## Compra uma casa maior. Devolve "" se deu certo, ou o motivo.
+func buy_house(i: int) -> String:
+	if i <= house:
+		return "VOCÊ JÁ TEM ESSA"
+	var pr := price(int(HOUSES[i]["price"]))
+	if money < pr:
+		return "FALTA DINHEIRO"
+	money -= pr
+	house = i
+	save_game()
+	return ""
 
 
 ## Tira um carro da garagem (perdeu no racha ou vendeu). Nunca o ultimo.

@@ -24,6 +24,9 @@ const CasaScript := preload("res://scripts/home/casa.gd")
 const VisualScript := preload("res://scripts/garage/visual_menu.gd")
 const View3DScript := preload("res://scripts/world3d/view3d.gd")
 
+## Em que mapa e cada corrida (o resto e no bairro).
+const RACE_MAPS := {"autodromo": "autodromo"}
+
 var layout: Dictionary
 var car: Car
 var camera: Camera2D
@@ -46,8 +49,13 @@ var casa: CanvasLayer
 var view3d: CanvasLayer  ## visao 3D (Etapa 7); a fisica continua aqui no 2D
 
 
+## Pasta do mapa atual: o bairro (assets/world) ou um autodromo (assets/maps/<id>).
+func map_dir() -> String:
+	return "res://assets/world/" if Game.map_id == "vila" else "res://assets/maps/%s/" % Game.map_id
+
+
 func _ready() -> void:
-	layout = JSON.parse_string(FileAccess.get_file_as_string("res://assets/world/layout.json"))
+	layout = JSON.parse_string(FileAccess.get_file_as_string(map_dir() + "layout.json"))
 	physics = Node2D.new()
 	physics.name = "Physics"
 	add_child(physics)
@@ -85,8 +93,8 @@ func _ready() -> void:
 
 # ------------------------------------------------------------------ chao
 func _build_ground() -> void:
-	var tex: Texture2D = load("res://assets/world/ground.png")
-	_surface_img = (load("res://assets/world/surface.png") as Texture2D).get_image()
+	var tex: Texture2D = load(map_dir() + "ground.png")
+	_surface_img = (load(map_dir() + "surface.png") as Texture2D).get_image()
 	var g := Sprite2D.new()
 	g.name = "Ground"
 	g.texture = tex
@@ -96,7 +104,7 @@ func _build_ground() -> void:
 	add_child(g)
 
 	var w: Array = layout["world"]
-	var sea_y: float = layout["sea_y"]
+	var sea_y: float = minf(layout["sea_y"], w[1])
 	var sea := ColorRect.new()
 	sea.name = "Sea"
 	sea.position = Game.to_view(Vector2(0, sea_y))
@@ -165,7 +173,7 @@ func reset_car() -> void:
 
 # ------------------------------------------------------------------ predios
 func _build_buildings() -> void:
-	var atlas: Texture2D = load("res://assets/world/buildings.png")
+	var atlas: Texture2D = load(map_dir() + "buildings.png")
 	for b in layout["buildings"]:
 		var node := Node2D.new()
 		node.set_script(BuildingScript)
@@ -296,8 +304,9 @@ func _build_walls() -> void:
 	physics.add_child(body)
 	var w: Array = layout["world"]
 	var extra := StaticBody2D.new()
-	for seg_pts in [[Vector2(0, b[3]), Vector2(w[0], b[3])], [Vector2(4, 1560), Vector2(4, b[3])],
-			[Vector2(w[0] - 4, 1560), Vector2(w[0] - 4, b[3])]]:
+	var city_walls := [[Vector2(0, b[3]), Vector2(w[0], b[3])], [Vector2(4, 1560), Vector2(4, b[3])],
+			[Vector2(w[0] - 4, 1560), Vector2(w[0] - 4, b[3])]]
+	for seg_pts in ([] if layout.get("no_city_walls", false) else city_walls):
 		var s := CollisionShape2D.new()
 		var seg := SegmentShape2D.new()
 		seg.a = seg_pts[0]
@@ -309,6 +318,19 @@ func _build_walls() -> void:
 		if wall.has("circle"):
 			var c: Array = wall["circle"]
 			_add_static_circle(Vector2(c[0], c[1]), c[2])
+		elif wall.has("poly"):
+			var pts: Array = wall["poly"]
+			var wb := StaticBody2D.new()
+			var n := pts.size()
+			var last := n if wall.get("closed", false) else n - 1
+			for i in last:
+				var s := CollisionShape2D.new()
+				var seg := SegmentShape2D.new()
+				seg.a = Vector2(pts[i][0], pts[i][1])
+				seg.b = Vector2(pts[(i + 1) % n][0], pts[(i + 1) % n][1])
+				s.shape = seg
+				wb.add_child(s)
+			physics.add_child(wb)
 
 
 # ------------------------------------------------------------------ camera e UI
@@ -345,12 +367,22 @@ func _build_ui() -> void:
 	add_child(hud)
 	hud.setup(car)
 
-	var title := CanvasLayer.new()
-	title.name = "Title"
-	title.set_script(TitleScript)
-	title.layer = 30
-	add_child(title)
-	title.started.connect(_on_start)
+	if Game.pending.is_empty():
+		var title := CanvasLayer.new()
+		title.name = "Title"
+		title.set_script(TitleScript)
+		title.layer = 30
+		add_child(title)
+		title.started.connect(_on_start)
+	else:
+		# veio de outro mapa: ja entra direto na corrida / no treino
+		var pend := Game.pending
+		Game.pending = {}
+		(func() -> void:
+			if pend.get("what", "") == "role":
+				_go_role()
+			else:
+				_go_race(pend["race"], pend.get("opts", {}))).call_deferred()
 
 	var pause := CanvasLayer.new()
 	pause.set_script(PauseScript)
@@ -370,19 +402,49 @@ func _on_start() -> void:
 
 func _process(dt: float) -> void:
 	_time += dt
+	_check_home(dt)
 	if _canopy:
 		var under := _canopy_rect.has_point(car.global_position)
 		_canopy.modulate.a = move_toward(_canopy.modulate.a, 0.35 if under else 1.0, dt * 4.0)
 	for i in _lamp_glows.size():
 		if _lamp_glows[i].visible:
 			_lamp_glows[i].modulate.a = 0.85 + 0.15 * sin(_time * 3.0 + i * 1.7)
-	var zone := "Vila Toque"
+	var zone: String = layout.get("default_zone", "Vila Toque")
 	for z in layout["zones"]:
 		var r: Array = z["rect"]
 		if Rect2(r[0], r[1], r[2], r[3]).has_point(car.global_position):
 			zone = z["name"]
-	hud.set_zone(zone)
+	if not _near_home:
+		hud.set_zone(zone)
 
+
+
+## Treino livre: chegou devagar na frente da sua casa -> entra em casa.
+var _home_armed := false
+var _home_t := 0.0
+var _near_home := false
+
+
+func _check_home(dt: float) -> void:
+	if not car.controls_enabled or race.state != race.State.IDLE or not layout.has("garage"):
+		_home_t = 0.0
+		_near_home = false
+		return
+	var hp := Vector2(layout["garage"]["x"], layout["garage"]["y"])
+	var d := car.global_position.distance_to(hp)
+	if d > 110.0:
+		_home_armed = true
+	_near_home = _home_armed and d < 40.0
+	if _near_home:
+		hud.set_zone("SUA CASA: PARE AQUI PRA ENTRAR")
+		if car.speed_kmh() < 20.0:
+			_home_t += dt
+			if _home_t > 0.7:
+				_home_armed = false
+				_home_t = 0.0
+				go_home()
+	else:
+		_home_t = 0.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -446,6 +508,7 @@ func _build_garage() -> void:
 	casa.go_boss.connect(func(b: int) -> void:
 		_go_race("boss", {"boss": b}))
 	casa.car_changed.connect(_refresh_player)
+	casa.house_changed.connect(func() -> void: view3d.rebuild_home())
 	casa.go_config.connect(func() -> void:
 		_settings_from_pause = false
 		_settings().open())
@@ -488,7 +551,20 @@ func _engine_start() -> void:
 	p.finished.connect(p.queue_free)
 
 
+## Troca de mapa: recarrega a cena e continua (corrida ou treino) no outro.
+func _switch_map(map_id: String, pend: Dictionary) -> bool:
+	if Game.map_id == map_id:
+		return false
+	Game.map_id = map_id
+	Game.pending = pend
+	Game.save_game()
+	get_tree().reload_current_scene.call_deferred()
+	return true
+
+
 func _go_role() -> void:
+	if _switch_map("vila", {"what": "role"}):
+		return
 	_engine_start()
 	casa.close()
 	car.reset_to(_spawn_pos, _spawn_rot)
@@ -499,6 +575,9 @@ func _go_role() -> void:
 
 
 func _go_race(_race_id: String, opts: Dictionary = {}) -> void:
+	var want: String = RACE_MAPS.get(_race_id, "vila")
+	if _switch_map(want, {"what": "race", "race": _race_id, "opts": opts}):
+		return
 	_engine_start()
 	casa.close()
 	hud.show_hud()

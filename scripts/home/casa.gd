@@ -14,10 +14,11 @@ signal go_pink(rival: int)
 signal car_changed
 signal go_config
 signal go_boss(index: int)
+signal house_changed
 
 const CarVisualScript := preload("res://scripts/car/car_visual.gd")
 
-enum Mode { SALA, GARAGEM, PC, MURAL, VIAGEM, FERRO, PINK, CARREIRA }
+enum Mode { SALA, GARAGEM, PC, MURAL, VIAGEM, FERRO, PINK, CARREIRA, CASAS }
 
 ## Sala e garagem: cenas em voxel (tools/gen_scenes.py). Cada item aponta
 ## para um objeto da cena ("obj"), que brilha quando escolhido.
@@ -36,6 +37,7 @@ const GARAGEM_ITEMS := [
 const PC_ITEMS := [
 	{"id": "mural", "pos": Vector2(60, 140), "tex": "hub_mural", "label": "CORRIDAS"},
 	{"id": "ferro", "pos": Vector2(150, 140), "tex": "hub_ferro", "label": "FERRO-VELHO"},
+	{"id": "casas", "pos": Vector2(240, 140), "tex": "hub_casas", "label": "IMOBILIÁRIA"},
 	{"id": "viagem", "pos": Vector2(330, 140), "tex": "hub_viagem", "label": "VIAGEM"},
 	{"id": "config", "pos": Vector2(420, 140), "tex": "hub_config", "label": "SOM E TELA"},
 ]
@@ -55,11 +57,10 @@ const PINK_RIVALS := [
 ## Corridas no mural. "lock" = ainda nao existe (proximas etapas).
 const RACES := [
 	{"id": "vila", "name": "VILA TOQUE", "kind": "rua", "laps": 3, "prize": 1500},
+	{"id": "autodromo", "name": "AUTÓDROMO DO SOL", "kind": "circuito", "laps": 3, "prize": 2500},
 	{"id": "racha", "name": "RACHA", "kind": "pink", "laps": 2, "prize": 0},
 	{"id": "role", "name": "TREINO LIVRE", "kind": "livre", "laps": 0, "prize": 0},
-	{"id": "arrancada", "name": "ARRANCADA", "kind": "arrancada", "lock": true},
-	{"id": "drift", "name": "DRIFT", "kind": "drift", "lock": true},
-	{"id": "touge", "name": "DESCIDA", "kind": "touge", "lock": true},
+	{"id": "touge", "name": "DESCIDA (EM BREVE)", "kind": "touge", "lock": true},
 ]
 
 const COUNTRIES := [
@@ -108,7 +109,8 @@ func _ready() -> void:
 	canvas.gui_input.connect(_on_mouse)
 	root.add_child(canvas)
 	for n in ["casa_bg", "sala_bg", "sala_pc", "sala_porta_garagem", "sala_porta_rua", "hub_mural", "hub_oficina", "hub_role", "hub_visual", "hub_viagem",
-			"stat_moeda", "stat_cadeado", "stat_ok", "stat_aviso", "hub_ferro", "hub_racha", "hub_config"]:
+			"stat_moeda", "stat_cadeado", "stat_ok", "stat_aviso", "hub_ferro", "hub_racha", "hub_config", "hub_casas",
+			"casa1_preview", "casa2_preview", "casa3_preview"]:
 		_tex[n] = load("res://assets/ui/%s.png" % n)
 	for c in COUNTRIES:
 		_tex["flag_" + c["id"]] = load("res://assets/ui/flag_%s.png" % c["id"])
@@ -191,12 +193,12 @@ func _items() -> Array:
 
 func _back() -> void:
 	match mode:
-		Mode.MURAL, Mode.VIAGEM, Mode.FERRO:
-			cursor = {Mode.MURAL: 0, Mode.FERRO: 1, Mode.VIAGEM: 2}[mode]
+		Mode.MURAL, Mode.VIAGEM, Mode.FERRO, Mode.CASAS:
+			cursor = {Mode.MURAL: 0, Mode.FERRO: 1, Mode.CASAS: 2, Mode.VIAGEM: 3}[mode]
 			mode = Mode.PC
 		Mode.PINK:
 			mode = Mode.MURAL
-			sub_cursor = 1
+			sub_cursor = 2
 		Mode.PC:
 			mode = Mode.SALA
 			cursor = 0
@@ -211,7 +213,7 @@ func _back() -> void:
 func _cols() -> int:
 	if mode == Mode.CARREIRA:
 		return 1
-	return 3 if mode in [Mode.FERRO, Mode.PINK] else 5
+	return 3 if mode in [Mode.FERRO, Mode.PINK, Mode.CASAS] else 5
 
 
 func _count() -> int:
@@ -224,6 +226,8 @@ func _count() -> int:
 			return Game.junk.size()
 		Mode.PINK:
 			return PINK_RIVALS.size()
+		Mode.CASAS:
+			return Game.HOUSES.size()
 		Mode.CARREIRA:
 			return 3 + Game.BOSSES.size()
 	return _items().size()
@@ -258,6 +262,9 @@ func _accept() -> void:
 				"ferro":
 					mode = Mode.FERRO
 					sub_cursor = 0
+				"casas":
+					mode = Mode.CASAS
+					sub_cursor = mini(Game.house + 1, Game.HOUSES.size() - 1)
 				"config":
 					go_config.emit()
 				"car_prev", "car_next":
@@ -297,6 +304,14 @@ func _accept() -> void:
 				_shake = 0.3  # outros paises: proximas etapas
 		Mode.FERRO:
 			_buy_junk(sub_cursor)
+		Mode.CASAS:
+			var why := Game.buy_house(sub_cursor)
+			if why == "":
+				_say("CASA NOVA! AGORA CABEM %d CARROS" % Game.max_cars())
+				_shake = 0.0
+				house_changed.emit()
+			else:
+				_say(why)
 		Mode.CARREIRA:
 			if sub_cursor < 3:
 				Game.difficulty = ["facil", "normal", "dificil"][sub_cursor]
@@ -313,7 +328,7 @@ func _accept() -> void:
 			var pr: Dictionary = PINK_RIVALS[sub_cursor]
 			if Game.cars.size() < 2:
 				_say("PRECISA DE 2 CARROS PRA APOSTAR UM")
-			elif Game.cars.size() >= Game.MAX_CARS:
+			elif Game.cars.size() >= Game.max_cars():
 				_say("GARAGEM CHEIA: NÃO CABE O CARRO DELE")
 			elif pr["model"] in Game.pink_won:
 				_say("VOCÊ JÁ GANHOU ESSE CARRO")
@@ -331,8 +346,8 @@ func _buy_junk(i: int) -> void:
 	if i < 0 or i >= Game.junk.size():
 		return
 	var o: Dictionary = Game.junk[i]
-	if Game.cars.size() >= Game.MAX_CARS:
-		_say("GARAGEM CHEIA (%d CARROS)" % Game.MAX_CARS)
+	if Game.cars.size() >= Game.max_cars():
+		_say("GARAGEM CHEIA (%d CARROS). COMPRE UMA CASA MAIOR NO COMPUTADOR" % Game.max_cars())
 		return
 	if Game.money < int(o["price"]):
 		_say("DINHEIRO NÃO DÁ")
@@ -366,7 +381,7 @@ func _card_rect(i: int) -> Rect2:
 		if i < 3:
 			return Rect2(14, 72 + i * 56, 132, 50)
 		return Rect2(154 + (i - 3) * 108, 64, 102, 178)
-	if mode in [Mode.FERRO, Mode.PINK]:
+	if mode in [Mode.FERRO, Mode.PINK, Mode.CASAS]:
 		return Rect2(26 + i * 146, 46, 136, 200)
 	if mode == Mode.MURAL:
 		return Rect2(28 + (i % 5) * 86, 70 + (i / 5) * 120, 78, 146)
@@ -441,6 +456,8 @@ func _draw_all() -> void:
 					_draw_ferro()
 				Mode.PINK:
 					_draw_pink()
+				Mode.CASAS:
+					_draw_casas()
 	# dinheiro e pais
 	UiDraw.money(c, Vector2(472, 6), Game.money, _tex["stat_moeda"])
 	c.draw_texture_rect(_tex["flag_" + Game.country], Rect2(8, 6, 32, 20), false)
@@ -604,21 +621,33 @@ func _draw_mural() -> void:
 					[Color("3a86ff"), Color("ffbe0b"), Color("8f4be6")][k])
 
 
+var _circuit_cache: Array = []
+
+
+func _circuit_points() -> Array:
+	if _circuit_cache.is_empty():
+		var l = JSON.parse_string(FileAccess.get_file_as_string("res://assets/maps/autodromo/layout.json"))
+		for p in l["track"]["main"]:
+			_circuit_cache.append(Vector2(p[0], p[1]))
+	return _circuit_cache
+
+
 func _draw_race_picture(pic: Rect2, r: Dictionary) -> void:
 	var c := canvas
 	c.draw_rect(pic, Color("2a1b45"))
 	match r["kind"]:
-		"rua":
+		"rua", "circuito":
 			# tracado do circuito
-			if track_points.size() > 1:
+			var tpts: Array = track_points if r["kind"] == "rua" else _circuit_points()
+			if tpts.size() > 1:
 				var mn := Vector2(1e9, 1e9)
 				var mx := Vector2(-1e9, -1e9)
-				for p in track_points:
+				for p in tpts:
 					mn = mn.min(p)
 					mx = mx.max(p)
 				var s := minf((pic.size.x - 10) / (mx.x - mn.x), (pic.size.y - 10) / (mx.y - mn.y))
 				var pts := PackedVector2Array()
-				for p in track_points:
+				for p in tpts:
 					pts.append(pic.position + Vector2(5, 5) + (p - mn) * s)
 				pts.append(pts[0])
 				c.draw_polyline(pts, Color("ffd166"), 2.0)
@@ -744,6 +773,35 @@ func _draw_pink() -> void:
 			c.draw_texture_rect(_tex["stat_cadeado"], Rect2(r.end - Vector2(26, 26), Vector2(20, 20)), false)
 	# o que voce aposta
 	UiDraw.label(c, Vector2(240, 260), "VOCÊ APOSTA: %s" % Game.PLAYER_BASE.display_name.to_upper(), Color("fff3e0"), 8, true)
+
+
+# ------------------------------------------------------------------ imobiliaria (Etapa 7)
+func _draw_casas() -> void:
+	var c := canvas
+	UiDraw.label(c, Vector2(240, 22), "IMOBILIÁRIA: CASA MAIOR = MAIS CARROS", Color("ffd166"), 8, true)
+	for i in Game.HOUSES.size():
+		var h: Dictionary = Game.HOUSES[i]
+		var r := _card_rect(i)
+		var sel := i == sub_cursor
+		if sel and _shake > 0.0:
+			r.position.x += sin(_t * 80.0) * 3.0
+		var mine := i == Game.house
+		c.draw_rect(r, Color("3a2a5e") if sel else Color("2a1b45"))
+		c.draw_rect(r, Color("ffd166") if sel else Color("6b5a8e"), false, 2.0 if sel else 1.0)
+		UiDraw.label(c, Vector2(r.get_center().x, r.position.y + 12), h["name"], Color("fff3e0"), 8, true, r.size.x - 6)
+		var pv: Texture2D = _tex["casa%d_preview" % (i + 1)]
+		c.draw_texture_rect(pv, Rect2(r.position + Vector2(4, 20), Vector2(r.size.x - 8, (r.size.x - 8) * 0.625)), false)
+		UiDraw.label(c, Vector2(r.get_center().x, r.position.y + 112), "%d CARROS" % int(h["slots"]), Color("5ce1a6"), 8, true)
+		UiDraw.paragraph(c, r.position + Vector2(8, 124), h["desc"], Color("c9b8e8"), r.size.x - 16, 8, 9.0, 4)
+		if mine:
+			c.draw_texture_rect(_tex["stat_ok"], Rect2(r.position + Vector2(r.size.x / 2.0 - 10, r.size.y - 26), Vector2(20, 20)), false)
+		elif i < Game.house:
+			UiDraw.label(c, Vector2(r.get_center().x, r.end.y - 12), "JÁ MOROU AQUI", Color("6b5a8e"), 8, true)
+		else:
+			var price := Game.price(int(h["price"]))
+			c.draw_texture_rect(_tex["stat_moeda"], Rect2(r.position + Vector2(30, r.size.y - 22), Vector2(14, 14)), false)
+			UiDraw.label(c, Vector2(r.get_center().x + 10, r.end.y - 10), "%d" % price,
+				Color("ffd166") if Game.money >= price else Color("ff4d6d"), 8, true, -1, true)
 
 
 # ------------------------------------------------------------------ carreira (Etapa 6)

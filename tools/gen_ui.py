@@ -805,6 +805,16 @@ def etapa5_icons():
     d.ellipse([cx - 12, cy - 12, cx + 12, cy + 12], fill=hx("3d3546"))
     d.polygon([(66, 60), (76, 60), (88, 50), (88, 90), (76, 80), (66, 80)], fill=hx("ffd166"))
     save(outline(im), "hub_config.png")
+    # imobiliaria: casinha com placa "VENDE-SE"
+    im, d = canvas(96, 96)
+    d.polygon([(14, 46), (48, 16), (82, 46)], fill=hx("c8553d"))
+    d.rectangle([20, 44, 76, 84], fill=hx("f4e2c4"))
+    d.rectangle([28, 54, 42, 66], fill=hx("ffd08a"))
+    d.rectangle([54, 58, 68, 84], fill=hx("8a5a35"))
+    d.rectangle([60, 6, 64, 30], fill=hx("6e4a2e"))
+    d.rectangle([46, 4, 92, 20], fill=hx("ffd166"))
+    d.text((50, 7), "VENDE", fill=hx("2a1b45"))
+    save(outline(im), "hub_casas.png")
 
 
 def flags():

@@ -150,8 +150,11 @@ def write_glb(path, nodes):
       for (mname, pos, nrm, col, idx) in prims:
         ap = add(pos, 34962, 5126, "VEC3", True)
         an = add(nrm, 34962, 5126, "VEC3")
-        c4 = np.concatenate([col, np.ones((len(col), 1), np.float32)], 1).astype(np.float32)
-        ac = add(c4, 34962, 5126, "VEC4")
+        lin = np.power(np.clip(col, 0, 1), 2.2)  # glTF guarda cor linear
+        c4 = np.concatenate([lin, np.ones((len(col), 1), np.float32)], 1)
+        c4 = np.clip(np.round(c4 * 255), 0, 255).astype(np.uint8)
+        ac = add(c4, 34962, 5121, "VEC4")
+        accs[ac]["normalized"] = True
         ai = add(idx.ravel().astype(np.uint32), 34963, 5125, "SCALAR")
         accs[ai]["count"] = int(idx.size)
         if mname not in matidx:

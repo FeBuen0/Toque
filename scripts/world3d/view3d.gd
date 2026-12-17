@@ -33,6 +33,8 @@ var _gate: Node3D                ## portal do proximo checkpoint
 var _dash: Node3D                ## painel da 1a pessoa
 var _wheel3d: Node3D             ## volante
 var _t := 0.0
+var _home_lot: Dictionary        ## terreno da sua casa na cidade (era a oficina)
+var _home: Node3D
 
 
 func setup(w: Node) -> void:
@@ -41,6 +43,7 @@ func setup(w: Node) -> void:
 	layer = 5
 	vp = SubViewport.new()
 	vp.size = RES
+	vp.own_world_3d = true
 	vp.msaa_3d = Viewport.MSAA_DISABLED
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -58,6 +61,10 @@ func setup(w: Node) -> void:
 	_build_ground()
 	_build_buildings()
 	_build_static_props()
+	for wl in layout["walls"]:
+		if wl.has("poly"):
+			root3d.add_child(Track3D.wall(self, wl))
+	rebuild_home()
 	cam = Camera3D.new()
 	cam.far = 700
 	cam.near = 0.08
@@ -73,6 +80,12 @@ func setup(w: Node) -> void:
 
 # ------------------------------------------------------------------ ambiente
 func _build_env() -> void:
+	make_env(root3d)
+
+
+## Ceu de por do sol, sol baixo com sombra, neblina quente. Usado tambem na
+## tela inicial (casa).
+static func make_env(parent: Node3D, sun_dir := Vector3(-26, -50, 0)) -> DirectionalLight3D:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	var sky := Sky.new()
@@ -99,15 +112,16 @@ func _build_env() -> void:
 	env.glow_intensity = 0.6
 	env.glow_hdr_threshold = 1.1
 	we.environment = env
-	root3d.add_child(we)
+	parent.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Color("ffcf99")
 	sun.light_energy = 1.05
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
 	sun.directional_shadow_max_distance = 90
-	sun.rotation_degrees = Vector3(-26, -50, 0)
-	root3d.add_child(sun)
+	sun.rotation_degrees = sun_dir
+	parent.add_child(sun)
+	return sun
 
 
 func mat(key: String, col: Color, rough := 0.85, emit := 0.0) -> StandardMaterial3D:
@@ -132,7 +146,7 @@ func _build_ground() -> void:
 	m.mesh = pm
 	m.position = Vector3(w[0], 0, w[1]) * S * 0.5
 	var gm := StandardMaterial3D.new()
-	gm.albedo_texture = load("res://assets/world/ground.png")
+	gm.albedo_texture = load(world.map_dir() + "ground.png")
 	gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
 	gm.roughness = 0.92
 	gm.albedo_color = Color(0.82, 0.8, 0.82)
@@ -140,6 +154,8 @@ func _build_ground() -> void:
 	root3d.add_child(m)
 	# mar
 	var sea_y: float = layout["sea_y"]
+	if sea_y >= float(w[1]):
+		return
 	var sea := MeshInstance3D.new()
 	var sp := PlaneMesh.new()
 	sp.size = Vector2(w[0] * S + 800.0, (w[1] - sea_y) * S + 600.0)
@@ -154,7 +170,7 @@ func _build_ground() -> void:
 
 
 func _build_buildings() -> void:
-	var atlas: Texture2D = load("res://assets/world/buildings.png")
+	var atlas: Texture2D = load(world.map_dir() + "buildings.png")
 	var aw := float(atlas.get_width())
 	var ah := float(atlas.get_height())
 	var bm := StandardMaterial3D.new()
@@ -164,7 +180,16 @@ func _build_buildings() -> void:
 	bm.albedo_color = Color(0.86, 0.84, 0.86)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rs := SurfaceTool.new()
+	rs.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
 	for b in layout["buildings"]:
+		if b.get("name", "") == "Oficina Toque":
+			_home_lot = b
+			continue
+		if b.get("kind", "") in Track3D.KINDS:
+			root3d.add_child(Track3D.building(self, b))
+			continue
 		var r: Array = b["region"]
 		var dv: float = b["dv"] * 2.0
 		var x0: float = b["x"] * S
@@ -179,11 +204,148 @@ func _build_buildings() -> void:
 		_quad(st, Vector3(x0, y1, z0), Vector3(x0, y1, z1), Vector3(x0, 0, z1), Vector3(x0, 0, z0), fu)
 		_quad(st, Vector3(x1, y1, z1), Vector3(x1, y1, z0), Vector3(x1, 0, z0), Vector3(x1, 0, z1), fu)
 		_quad(st, Vector3(x0, y1, z0), Vector3(x1, y1, z0), Vector3(x1, y1, z1), Vector3(x0, y1, z1), ru)
+		rng.seed = int(b["x"]) * 7919 + int(b["y"])
+		_roof_details(rs, x0, x1, z0, z1, y1, rng)
+	rs.generate_normals()
+	var rmi := MeshInstance3D.new()
+	rmi.mesh = rs.commit()
+	var rmat := StandardMaterial3D.new()
+	rmat.vertex_color_use_as_albedo = true
+	rmat.roughness = 0.9
+	rmi.material_override = rmat
+	root3d.add_child(rmi)
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = bm
 	root3d.add_child(mi)
+
+
+## Detalhes de telhado: mureta, caixa d'agua, ar-condicionado, antena,
+## casinha da escada. Tudo num mesh so (cor por vertice).
+func _roof_details(rs: SurfaceTool, x0: float, x1: float, z0: float, z1: float, y: float, rng: RandomNumberGenerator) -> void:
+	var w := x1 - x0
+	var d := z1 - z0
+	if w < 1.0 or d < 1.0:
+		return
+	var rim := Color(0.78, 0.74, 0.72)
+	var t := 0.12
+	var hh := 0.35
+	_cbox(rs, Vector3(x0, y, z0), Vector3(x1, y + hh, z0 + t), rim)
+	_cbox(rs, Vector3(x0, y, z1 - t), Vector3(x1, y + hh, z1), rim)
+	_cbox(rs, Vector3(x0, y, z0), Vector3(x0 + t, y + hh, z1), rim)
+	_cbox(rs, Vector3(x1 - t, y, z0), Vector3(x1, y + hh, z1), rim)
+	var cx := x0 + w * rng.randf_range(0.25, 0.75)
+	var cz := z0 + d * rng.randf_range(0.3, 0.7)
+	if w > 3.0 and d > 2.0:
+		# casinha da escada / maquinas
+		var sw := minf(2.2, w * 0.3)
+		_cbox(rs, Vector3(cx - sw / 2, y, cz - 0.8), Vector3(cx + sw / 2, y + 2.2, cz + 0.8), Color(0.82, 0.78, 0.74))
+		_cbox(rs, Vector3(cx - sw / 2 - 0.1, y + 2.2, cz - 0.9), Vector3(cx + sw / 2 + 0.1, y + 2.35, cz + 0.9), Color(0.55, 0.52, 0.5))
+	# caixa d'agua azul (a cara do Brasil)
+	if rng.randf() < 0.8:
+		var tx := x0 + w * rng.randf_range(0.15, 0.85)
+		var tz := z0 + d * rng.randf_range(0.2, 0.8)
+		var blue := Color(0.22, 0.45, 0.78)
+		_cbox(rs, Vector3(tx - 0.55, y, tz - 0.55), Vector3(tx + 0.55, y + 0.25, tz + 0.55), Color(0.4, 0.4, 0.42))
+		_cbox(rs, Vector3(tx - 0.5, y + 0.25, tz - 0.5), Vector3(tx + 0.5, y + 1.1, tz + 0.5), blue)
+		_cbox(rs, Vector3(tx - 0.42, y + 1.1, tz - 0.42), Vector3(tx + 0.42, y + 1.25, tz + 0.42), blue.lightened(0.25))
+	# ar-condicionado
+	for i in rng.randi_range(0, 4):
+		var ax := x0 + 0.5 + (w - 1.0) * rng.randf()
+		var az := z0 + 0.5 + (d - 1.0) * rng.randf()
+		_cbox(rs, Vector3(ax - 0.35, y, az - 0.25), Vector3(ax + 0.35, y + 0.5, az + 0.25), Color(0.86, 0.86, 0.84))
+		_cbox(rs, Vector3(ax - 0.2, y + 0.5, az - 0.2), Vector3(ax + 0.2, y + 0.52, az + 0.2), Color(0.3, 0.3, 0.32))
+	# antena
+	if rng.randf() < 0.5:
+		var nx := x0 + w * rng.randf_range(0.1, 0.9)
+		var nz := z0 + d * rng.randf_range(0.1, 0.9)
+		var c := Color(0.35, 0.35, 0.38)
+		_cbox(rs, Vector3(nx - 0.04, y, nz - 0.04), Vector3(nx + 0.04, y + 2.4, nz + 0.04), c)
+		for k in 3:
+			var yy := y + 1.5 + k * 0.3
+			_cbox(rs, Vector3(nx - 0.5 + k * 0.1, yy, nz - 0.03), Vector3(nx + 0.5 - k * 0.1, yy + 0.05, nz + 0.03), c)
+	# varal / placa solar
+	if rng.randf() < 0.35 and w > 2.5:
+		var px := x0 + w * rng.randf_range(0.2, 0.6)
+		var pz := z0 + d * rng.randf_range(0.2, 0.6)
+		_cbox(rs, Vector3(px, y, pz), Vector3(px + 1.6, y + 0.3, pz + 1.0), Color(0.15, 0.2, 0.35))
+
+
+func _cbox(rs: SurfaceTool, a: Vector3, b: Vector3, col: Color) -> void:
+	rs.set_color(col)
+	var p := [Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z),
+		Vector3(a.x, b.y, a.z), Vector3(b.x, b.y, a.z), Vector3(b.x, b.y, b.z), Vector3(a.x, b.y, b.z)]
+	for f in [[4, 5, 6, 7], [7, 6, 2, 3], [5, 4, 0, 1], [4, 7, 3, 0], [6, 5, 1, 2]]:
+		var q: Array = f
+		var v0: Vector3 = p[q[0]]
+		var v1: Vector3 = p[q[1]]
+		var v2: Vector3 = p[q[2]]
+		var v3: Vector3 = p[q[3]]
+		for v in [v0, v1, v2, v0, v2, v3]:
+			rs.add_vertex(v)
+
+
+## A sua casa (a que voce comprou) no terreno da cidade, com muro em volta.
+func rebuild_home() -> void:
+	if _home:
+		_home.queue_free()
+	if _home_lot.is_empty():
+		return
+	_home = Node3D.new()
+	root3d.add_child(_home)
+	var b := _home_lot
+	var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/scenes3d/casas.json"))
+	var hi := Game.house + 1
+	var m: Dictionary = all[str(hi)]
+	var cx: float = (b["x"] + b["w"] / 2.0) * S
+	var front: float = b["y"] * S
+	var house: Node3D = (load("res://assets/scenes3d/casa%d_lote.glb" % hi) as PackedScene).instantiate()
+	house.position = Vector3(cx, 0, front - float(m["front_z"]))
+	var base := StandardMaterial3D.new()
+	base.vertex_color_use_as_albedo = true
+	base.roughness = 0.9
+	var em := StandardMaterial3D.new()
+	em.vertex_color_use_as_albedo = true
+	em.emission_enabled = true
+	em.emission = Color(1, 0.85, 0.6)
+	em.emission_energy_multiplier = 1.6
+	for mi: MeshInstance3D in house.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var sm := mi.mesh.surface_get_material(i)
+			mi.set_surface_override_material(i, em if sm and sm.resource_name == "emit" else base)
+	_home.add_child(house)
+	# muro em volta do terreno (o colisor 2D e o terreno inteiro)
+	var x0: float = b["x"] * S
+	var x1: float = (b["x"] + b["w"]) * S
+	var z0: float = (b["y"] - b["d"]) * S
+	var lot: Array = m["lot"]
+	var hx0: float = cx + float(lot[0])
+	var hx1: float = cx + float(lot[1])
+	var wall := mat("muro", Color("e8dcc6"), 0.9)
+	var grass := mat("grama_lote", Color("5fa04e"), 0.95)
+	for seg in [[x0, hx0], [hx1, x1]]:
+		if seg[1] - seg[0] < 0.2:
+			continue
+		_box_at(Vector3((seg[0] + seg[1]) / 2.0, 0.9, front - 0.1), Vector3(seg[1] - seg[0], 1.8, 0.2), wall)
+		_box_at(Vector3((seg[0] + seg[1]) / 2.0, 0.03, (z0 + front) / 2.0), Vector3(seg[1] - seg[0], 0.06, front - z0), grass)
+		for k in int((seg[1] - seg[0]) / 4.0):
+			var t := Props3D.make(self, "tree", {"x": k * 7 + int(seg[0] * 10), "y": 3})
+			t.position = Vector3(seg[0] + 2.0 + k * 4.0, 0, (z0 + front) / 2.0)
+			_home.add_child(t)
+	_box_at(Vector3((x0 + x1) / 2.0, 0.9, z0 + 0.1), Vector3(x1 - x0, 1.8, 0.2), wall)
+	_box_at(Vector3(x0 + 0.1, 0.9, (z0 + front) / 2.0), Vector3(0.2, 1.8, front - z0), wall)
+	_box_at(Vector3(x1 - 0.1, 0.9, (z0 + front) / 2.0), Vector3(0.2, 1.8, front - z0), wall)
+
+
+func _box_at(pos: Vector3, size: Vector3, m: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = m
+	mi.position = pos
+	_home.add_child(mi)
 
 
 func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, uv: Rect2) -> void:
@@ -268,78 +430,11 @@ func _prop_kind(n: Node) -> String:
 
 
 func _make_car(c: Car) -> Node3D:
-	var id: String = c.stats.art_id
-	var path := "res://assets/car3d/%s.glb" % id
-	if not ResourceLoader.exists(path):
-		path = "res://assets/car3d/brasinha.glb"
-	var holder := Node3D.new()         ## posicao/rumo (fisica)
-	var n: Node3D = (load(path) as PackedScene).instantiate()
-	holder.add_child(n)                ## n = carroceria (balanco e rolagem)
-	var paint := StandardMaterial3D.new()
-	paint.vertex_color_use_as_albedo = true
-	paint.albedo_color = c.stats.body_color
-	paint.roughness = 0.22
-	paint.metallic_specular = 0.9
-	var tail := StandardMaterial3D.new()
-	tail.vertex_color_use_as_albedo = true
-	tail.emission_enabled = true
-	tail.emission = Color("ff2040")
-	tail.emission_energy_multiplier = 0.4
-	var mats := {
-		"paint": paint,
-		"detail": _vc_mat("car_detail", 0.5, 0.0),
-		"glass": _vc_mat("car_glass", 0.04, 0.35),
-		"head": _vc_mat("car_head", 0.15, 0.0, Color("fff1cc"), 1.2),
-		"tail": tail,
-	}
-	var wheels: Array[Node3D] = []
-	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
-		for i in mi.mesh.get_surface_count():
-			var mname := ""
-			var sm := mi.mesh.surface_get_material(i)
-			if sm:
-				mname = sm.resource_name
-			mi.set_surface_override_material(i, mats.get(mname, mats["detail"]))
-	for ch in n.get_children():
-		if ch.name.begins_with("wheel_"):
-			wheels.append(ch)
-			ch.owner = null
-			n.remove_child(ch)
-			holder.add_child(ch)  # rodas nao balancam com a carroceria
-	holder.set_meta("paint", paint)
-	holder.set_meta("tail", tail)
-	holder.set_meta("body", n)
-	holder.set_meta("wheels", wheels)
-	holder.set_meta("spin", 0.0)
-	holder.set_meta("prev_v", Vector2.ZERO)
+	var holder := CarModel3D.make(c.stats.art_id, c.stats.body_color)
 	if c == world.car:
-		for side in [-1.0, 1.0]:
-			var sl := SpotLight3D.new()
-			sl.light_color = Color("fff0c8")
-			sl.light_energy = 2.2
-			sl.spot_range = 26.0
-			sl.spot_angle = 28.0
-			sl.position = Vector3(1.85, 0.62, 0.55 * side)
-			sl.rotation = Vector3(0, -PI / 2, 0)
-			sl.rotate_object_local(Vector3.RIGHT, -0.08)
-			n.add_child(sl)
+		CarModel3D.add_headlights(holder)
 	root3d.add_child(holder)
 	return holder
-
-
-func _vc_mat(key: String, rough: float, metal: float, emit := Color.BLACK, emit_e := 0.0) -> StandardMaterial3D:
-	if _mats.has(key):
-		return _mats[key]
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = rough
-	m.metallic = metal
-	if emit_e > 0.0:
-		m.emission_enabled = true
-		m.emission = emit
-		m.emission_energy_multiplier = emit_e
-	_mats[key] = m
-	return m
 
 
 func _animate_car(c: Car, h: Node3D, dt: float) -> void:

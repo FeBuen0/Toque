@@ -5,7 +5,18 @@ Achar carros destruídos, consertar, tunar e correr. Começando pelo Brasil.
 
 Feito em **Godot 4.8** (renderizador Compatibility: roda em PC fraco e, mais tarde, no celular).
 
-## Etapa 6: visual novo, carreira e chefões (esta versão)
+## Etapa 7: agora em 3D (esta versão)
+
+- **Mundo em 3D com filtro de pixel art**: a física continua a mesma, mas a cidade, os carros e as pistas são desenhados em 3D de verdade, com sol de fim de tarde, sombras, neblina e brilho, e depois pixelizados.
+- **Câmeras** (tecla **C** ou botão Select/Back do controle): 3ª pessoa (padrão), de cima, 1ª pessoa (painel e volante) e a clássica 2D. A escolha fica salva.
+- **Carros em 3D** feitos a partir dos voxels dos carros, com rodas que giram e esterçam, carroceria que inclina, luz de freio e farol.
+- **Tela inicial**: a sua casa em 3D, com os seus carros (garagem primeiro, depois a rua) e as casas vizinhas.
+- **Imobiliária** (no computador): Casa da Vila (3 carros), Sobrado do Bairro (5 carros, R$ 25.000) e Casa da Praia (6 carros, R$ 90.000). Garagem cheia = precisa de casa maior.
+- **Treino**: sua casa aparece no mapa; pare devagar na frente dela pra entrar.
+- **Autódromo do Sol**: pista nova de 3 voltas com zebras, brita, muro de pneus, guard-rail, boxes, torre e arquibancadas com público.
+- Telhados da cidade com caixa d'água, ar-condicionado, antenas e casinha de escada.
+
+## Etapa 6: visual novo, carreira e chefões
 
 - **Visual todo refeito** no estilo da garagem isométrica de referência: tudo agora é modelado em voxel e iluminado (sol de fim de tarde, sombras, luzes quentes), virando pixel art.
 - **Carros muito mais fiéis**: o dobro de resolução, com faróis, grade, maçanetas, retrovisores, frisos, rodas de verdade. Brasinha (hatch popular quadradinho), Vespa Amarela (hatch alemão GTI), Faísca Azul (sedã japonês anos 90) e Roxinho GT (cupê de farol escamoteável). Sem marcas.
@@ -138,8 +149,15 @@ python3 tools/gen_scenes.py  # tela inicial, sala e garagem (voxel, ~1 min)
 # Bancada: mede 0-100, velocidade final e frenagem
 godot --headless res://tools/bench_car.tscn
 
+# Modelos 3D (Python 3 + numpy + scikit-image)
+python3 tools/car_mesh.py    # carros: voxels -> malha (assets/car3d/*.glb)
+python3 tools/gen_houses.py  # casas compráveis (assets/scenes3d/casa*.glb + casas.json)
+python3 tools/gen_track.py   # Autódromo do Sol (assets/maps/autodromo/)
+
 # Screenshots automáticas (dirige sozinho)
 godot -- --autoshot=/pasta/de/saida
+godot -- --trackshot=/pasta/de/saida        # volta no autódromo, várias câmeras
+godot -- --trackshot=/pasta/de/saida,vila   # passeio pela cidade
 
 # Exportar para Windows
 godot --headless --export-release "Windows Desktop" build/windows/Toque.exe
@@ -152,7 +170,8 @@ godot --headless --export-release "Windows Desktop" build/windows/Toque.exe
 3. **Garagem/oficina: peças, compatibilidade, dano por batida** ✅
 4. **Visual: pintura, adesivos, grafite, desenho livre, rodas, kits** ✅
 5. **Ferro-velho e corridas valendo o carro** ✅
-6. **Progressão, dificuldade e chefões** ✅ (esta etapa)
+6. **Progressão, dificuldade e chefões** ✅
+7. **3D com filtro de pixel art, casas e autódromo** ✅ (esta etapa)
 
 Modos de corrida planejados: pista, rua, arrancada, drift e descida de montanha (touge).
 

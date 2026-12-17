@@ -92,6 +92,8 @@ func build_path(shortcut_ids: Array) -> PackedVector2Array:
 		out.append(main_path[i])
 		var took := false
 		for sid in shortcut_ids:
+			if int(sid) >= track["shortcuts"].size():
+				continue  # esse atalho nao existe neste mapa (autodromo)
 			var sc: Dictionary = track["shortcuts"][sid]
 			if int(sc["from"]) == i:
 				for p in sc["points"]:
