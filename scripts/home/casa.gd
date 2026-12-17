@@ -1,8 +1,8 @@
 extends CanvasLayer
-## Casa do jogador: o menu principal do jogo, desenhado como a garagem de casa.
-## Cada coisa da garagem e um botao: OFICINA (pecas e conserto), VISUAL
-## (pintura e adesivos), MURAL (escolher corrida), VIAGEM (ir para outro pais)
-## e a chave do carro (ROLE: sair dirigindo livre pelo bairro).
+## Casa do jogador: o menu principal do jogo.
+## SALA: o PC (corridas e viagem), a porta da garagem e a porta da rua.
+## GARAGEM: o carro, a OFICINA (pecas e conserto), o VISUAL (pintura e
+## adesivos) e a chave do carro (sair dirigindo livre pelo bairro).
 ## Pouco texto: icones grandes, uma palavra embaixo do que esta selecionado.
 ## Teclado/controle: setas escolhem, ENTER entra, ESC volta. Mouse tambem.
 
@@ -13,14 +13,22 @@ signal go_role
 
 const CarVisualScript := preload("res://scripts/car/car_visual.gd")
 
-enum Mode { MAIN, MURAL, VIAGEM }
+enum Mode { SALA, GARAGEM, PC, MURAL, VIAGEM }
 
-const ITEMS := [
-	{"id": "mural", "pos": Vector2(74, 72), "tex": "hub_mural", "label": "CORRIDAS"},
+## Sala: imagens grandes (rect = onde ficam, em pixels da UI).
+const SALA_ITEMS := [
+	{"id": "pc", "rect": Rect2(15, 85, 110, 110), "tex": "sala_pc", "label": "COMPUTADOR"},
+	{"id": "garagem", "rect": Rect2(320, 65, 70, 130), "tex": "sala_porta_garagem", "label": "GARAGEM"},
+	{"id": "rua", "rect": Rect2(400, 65, 70, 130), "tex": "sala_porta_rua", "label": "SAIR DIRIGINDO"},
+]
+const GARAGEM_ITEMS := [
 	{"id": "oficina", "pos": Vector2(64, 196), "tex": "hub_oficina", "label": "OFICINA"},
 	{"id": "role", "pos": Vector2(240, 248), "tex": "hub_role", "label": "DIRIGIR"},
 	{"id": "visual", "pos": Vector2(416, 196), "tex": "hub_visual", "label": "VISUAL"},
-	{"id": "viagem", "pos": Vector2(406, 72), "tex": "hub_viagem", "label": "VIAGEM"},
+]
+const PC_ITEMS := [
+	{"id": "mural", "pos": Vector2(170, 140), "tex": "hub_mural", "label": "CORRIDAS"},
+	{"id": "viagem", "pos": Vector2(310, 140), "tex": "hub_viagem", "label": "VIAGEM"},
 ]
 
 ## Corridas no mural. "lock" = ainda nao existe (proximas etapas).
@@ -47,7 +55,7 @@ const COUNTRIES := [
 
 var root: Control
 var canvas: Control
-var mode := Mode.MAIN
+var mode := Mode.SALA
 var cursor := 0
 var sub_cursor := 0
 var track_points: Array = []
@@ -74,7 +82,7 @@ func _ready() -> void:
 	canvas.draw.connect(_draw_all)
 	canvas.gui_input.connect(_on_mouse)
 	root.add_child(canvas)
-	for n in ["casa_bg", "hub_mural", "hub_oficina", "hub_role", "hub_visual", "hub_viagem",
+	for n in ["casa_bg", "sala_bg", "sala_pc", "sala_porta_garagem", "sala_porta_rua", "hub_mural", "hub_oficina", "hub_role", "hub_visual", "hub_viagem",
 			"stat_moeda", "stat_cadeado", "stat_ok", "stat_aviso"]:
 		_tex[n] = load("res://assets/ui/%s.png" % n)
 	for c in COUNTRIES:
@@ -83,8 +91,9 @@ func _ready() -> void:
 	_detail = load("res://assets/car/brasinha_detail.png")
 
 
-func open() -> void:
-	mode = Mode.MAIN
+func open(where := "sala") -> void:
+	mode = Mode.GARAGEM if where == "garagem" else Mode.SALA
+	cursor = 0
 	root.visible = true
 	_ovs = CarVisualScript.load_overlays("brasinha", Game.player_overlays())
 	Game.save_game()
@@ -108,18 +117,44 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_right") or event.is_action_pressed("direita"):
 		_move(1)
 	elif event.is_action_pressed("ui_up") or event.is_action_pressed("acelerar"):
-		_move(-1 if mode == Mode.MAIN else -_cols())
+		_move(-1 if _is_room() else -_cols())
 	elif event.is_action_pressed("ui_down") or event.is_action_pressed("frear"):
-		_move(1 if mode == Mode.MAIN else _cols())
+		_move(1 if _is_room() else _cols())
 	elif event.is_action_pressed("ui_accept") or event.is_action_pressed("confirmar"):
 		_accept()
 	elif event.is_action_pressed("ui_cancel") or event.is_action_pressed("pausar"):
-		if mode != Mode.MAIN:
-			mode = Mode.MAIN
+		_back()
 	else:
 		h = false
 	if h:
 		get_viewport().set_input_as_handled()
+
+
+## Telas com objetos soltos (cursor) x telas de cartoes (sub_cursor).
+func _is_room() -> bool:
+	return mode in [Mode.SALA, Mode.GARAGEM, Mode.PC]
+
+
+func _items() -> Array:
+	match mode:
+		Mode.GARAGEM:
+			return GARAGEM_ITEMS
+		Mode.PC:
+			return PC_ITEMS
+	return SALA_ITEMS
+
+
+func _back() -> void:
+	match mode:
+		Mode.MURAL, Mode.VIAGEM:
+			cursor = 0 if mode == Mode.MURAL else 1
+			mode = Mode.PC
+		Mode.PC:
+			mode = Mode.SALA
+			cursor = 0
+		Mode.GARAGEM:
+			mode = Mode.SALA
+			cursor = 1
 
 
 func _cols() -> int:
@@ -132,12 +167,12 @@ func _count() -> int:
 			return RACES.size()
 		Mode.VIAGEM:
 			return COUNTRIES.size()
-	return ITEMS.size()
+	return _items().size()
 
 
 func _move(d: int) -> void:
 	var n := _count()
-	if mode == Mode.MAIN:
+	if _is_room():
 		cursor = (cursor + d + n) % n
 	else:
 		sub_cursor = clampi(sub_cursor + d, 0, n - 1)
@@ -145,8 +180,16 @@ func _move(d: int) -> void:
 
 func _accept() -> void:
 	match mode:
-		Mode.MAIN:
-			match ITEMS[cursor]["id"]:
+		Mode.SALA, Mode.GARAGEM, Mode.PC:
+			match _items()[cursor]["id"]:
+				"pc":
+					mode = Mode.PC
+					cursor = 0
+				"garagem":
+					mode = Mode.GARAGEM
+					cursor = 0
+				"rua":
+					go_role.emit()
 				"oficina":
 					go_oficina.emit()
 				"visual":
@@ -174,8 +217,13 @@ func _accept() -> void:
 
 
 func _item_rect(i: int) -> Rect2:
-	var p: Vector2 = ITEMS[i]["pos"]
-	var s := 24.0 if ITEMS[i]["id"] == "role" else 26.0
+	var it: Dictionary = _items()[i]
+	if it.has("rect"):
+		return it["rect"]
+	var p: Vector2 = it["pos"]
+	var s := 24.0 if it["id"] == "role" else 26.0
+	if mode == Mode.PC:
+		s = 36.0
 	return Rect2(p - Vector2(s, s), Vector2(s, s) * 2.0)
 
 
@@ -190,22 +238,22 @@ func _on_mouse(event: InputEvent) -> void:
 		var p: Vector2 = event.position
 		var hit := -1
 		for i in _count():
-			var r := _item_rect(i) if mode == Mode.MAIN else _card_rect(i)
+			var r := _item_rect(i) if _is_room() else _card_rect(i)
 			if r.has_point(p):
 				hit = i
 		if hit >= 0:
-			if mode == Mode.MAIN:
+			if _is_room():
 				cursor = hit
 			else:
 				sub_cursor = hit
 		if event is InputEventMouseButton and event.pressed:
 			if event.button_index == MOUSE_BUTTON_RIGHT:
-				mode = Mode.MAIN
+				_back()
 			elif event.button_index == MOUSE_BUTTON_LEFT:
 				if hit >= 0:
 					_accept()
-				elif mode != Mode.MAIN and Rect2(4, 4, 40, 24).has_point(p):
-					mode = Mode.MAIN
+				elif mode != Mode.SALA and Rect2(40, 2, 32, 28).has_point(p):
+					_back()
 
 
 func _process(dt: float) -> void:
@@ -219,18 +267,26 @@ func _process(dt: float) -> void:
 # ------------------------------------------------------------------ desenho
 func _draw_all() -> void:
 	var c := canvas
-	c.draw_texture_rect(_tex["casa_bg"], Rect2(Vector2.ZERO, Game.UI_SIZE), false)
 	match mode:
-		Mode.MAIN:
+		Mode.SALA:
+			c.draw_texture_rect(_tex["sala_bg"], Rect2(Vector2.ZERO, Game.UI_SIZE), false)
+			_draw_sala()
+		Mode.GARAGEM:
+			c.draw_texture_rect(_tex["casa_bg"], Rect2(Vector2.ZERO, Game.UI_SIZE), false)
 			_draw_main()
-		Mode.MURAL:
-			_draw_mural()
-		Mode.VIAGEM:
-			_draw_viagem()
+		_:
+			_draw_monitor()
+			match mode:
+				Mode.PC:
+					_draw_icons(PC_ITEMS)
+				Mode.MURAL:
+					_draw_mural()
+				Mode.VIAGEM:
+					_draw_viagem()
 	# dinheiro e pais
 	UiDraw.money(c, Vector2(472, 6), Game.money, _tex["stat_moeda"])
 	c.draw_texture_rect(_tex["flag_" + Game.country], Rect2(8, 6, 32, 20), false)
-	if mode != Mode.MAIN:
+	if mode != Mode.SALA:
 		UiDraw.back_arrow(c, Vector2(52, 16))
 
 
@@ -239,19 +295,26 @@ func _draw_main() -> void:
 	# carro no meio da garagem, girando devagar
 	var col := Game.paint_color if Game.paint_color.a > 0.0 else Game.PLAYER_BASE.body_color
 	CarVisualScript.draw_stack(c, _paint, _detail, _ovs, Game.livery_texture(), Game.PLAYER_BASE.layers,
-		_t * 0.35, Vector2(240, 196), 2.0, col, 0.62, Game.player_lower())
+		_t * 0.35, Vector2(240, 196), 2.0, col, 0.62, Game.player_lower(), 0.0, 4)
 	# estado do carro: icone de aviso em cima se algo estiver quebrado
 	var worst := 1.0
 	for k in Game.condition:
 		worst = minf(worst, Game.condition[k])
 	if worst < 0.35 and fmod(_t, 1.0) < 0.7:
 		c.draw_texture_rect(_tex["stat_aviso"], Rect2(232, 116, 16, 16), false)
-	for i in ITEMS.size():
-		var it: Dictionary = ITEMS[i]
+	_draw_icons(GARAGEM_ITEMS)
+
+
+func _draw_icons(items: Array) -> void:
+	var c := canvas
+	for i in items.size():
+		var it: Dictionary = items[i]
 		var sel := i == cursor
 		var p: Vector2 = it["pos"]
 		var bob := sin(_t * 5.0) * 2.0 if sel else 0.0
 		var sz := 48.0 if it["id"] != "role" else 40.0
+		if mode == Mode.PC:
+			sz = 64.0
 		if sel:
 			sz *= 1.12
 			UiDraw.glow(c, p, sz * 0.62, Color("ffd166"))
@@ -259,6 +322,32 @@ func _draw_main() -> void:
 		c.draw_texture_rect(tex, Rect2(p - Vector2(sz, sz) / 2.0 + Vector2(0, bob), Vector2(sz, sz)), false)
 		if sel:
 			UiDraw.label(c, p + Vector2(0, sz / 2.0 + 10), it["label"], Color("fff3e0"), 8, true)
+
+
+func _draw_sala() -> void:
+	var c := canvas
+	for i in SALA_ITEMS.size():
+		var it: Dictionary = SALA_ITEMS[i]
+		var r: Rect2 = it["rect"]
+		var sel := i == cursor
+		if sel:
+			UiDraw.glow(c, r.get_center(), maxf(r.size.x, r.size.y) * 0.55, Color("ffd166"))
+			r.position.y -= 2.0 + sin(_t * 5.0)
+		c.draw_texture_rect(_tex[it["tex"]], r, false, Color(1.12, 1.08, 1.0) if sel else Color(0.92, 0.9, 0.95))
+		if sel:
+			UiDraw.label(c, Vector2(r.get_center().x, r.end.y + 12), it["label"], Color("fff3e0"), 8, true)
+
+
+## Tela do computador: moldura do monitor e area de trabalho.
+func _draw_monitor() -> void:
+	var c := canvas
+	c.draw_rect(Rect2(Vector2.ZERO, Game.UI_SIZE), Color("2b2433"))
+	c.draw_rect(Rect2(6, 30, 468, 234), Color("1d3a6e"))
+	for y in range(30, 264, 3):
+		c.draw_line(Vector2(6, y), Vector2(474, y), Color(0.14, 0.27, 0.5, 0.5))
+	c.draw_rect(Rect2(6, 254, 468, 10), Color("3d3546"))
+	c.draw_rect(Rect2(8, 255, 26, 8), Color("5ce1a6"))
+	UiDraw.label(c, Vector2(458, 262), "%02d:%02d" % [(int(_t / 60.0) + 18) % 24, int(_t) % 60], Color("fff3e0"), 8, true)
 
 
 func _draw_mural() -> void:

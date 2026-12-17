@@ -59,6 +59,16 @@ SEAT = hx("4a3b52")
 PRIMER = hx("9a9aa8")
 RUST = hx("a0522d")
 EXHAUST = hx("55505f")
+# cofre do motor (capo aberto na oficina)
+ENGINE = hx("7a7688")
+VALVE = hx("d64541")
+BATT = hx("2a2735")
+RAD = hx("3b3848")
+RAD_AL = hx("c9ccd8")
+HOSE = hx("1c1a24")
+CONE = hx("e63946")
+TURBO_C = hx("b0b3c0")
+TURBO_HOT = hx("e07a3a")
 
 # formatos de carroceria (em pixels 2x; carro com ~52 de comprimento)
 SHAPES = {
@@ -317,6 +327,91 @@ def build_car(shape, opts):
             yy = int(round(y))
             put(roof_z + 1, yy, ct1 - 1, "detail", HEAD)
             put(roof_z + 1, yy, ct1 - 2, "detail", BUMPER)
+    # capo aberto: cofre com motor a mostra (so na oficina)
+    if opts.get("hood_open"):
+        bx0, bx1 = cb1 + 1, X1 - 2
+        by0, by1 = Y0 + 3, Y1 - 3
+        for z in range(zb0 + 3, NZ):
+            for y in range(by0, by1 + 1):
+                for x in range(bx0, bx1 + 1):
+                    if z <= zt + s["hood_slope"] or (grid[z][y][x] and x > cb1 + 1):
+                        grid[z][y][x] = None
+        for y in range(by0, by1 + 1):
+            for x in range(bx0, bx1 + 1):
+                put(zb0 + 2, y, x, "detail", UNDER)
+        ex0, ex1 = bx0 + 1, bx0 + 5
+        ey0, ey1 = int(cy) - 5, int(cy) + 5
+        for z in range(zb0 + 3, zb0 + 8):
+            for y in range(ey0, ey1 + 1):
+                for x in range(ex0, ex1 + 1):
+                    put(z, y, x, "detail", shade(ENGINE, 0.8 + 0.04 * (z - zb0)))
+        for y in range(ey0 + 1, ey1):
+            for x in range(ex0, ex1 + 1):
+                put(zb0 + 8, y, x, "detail", VALVE if (x + y) % 5 else shade(VALVE, 1.25))
+        put(zb0 + 8, ey0 + 2, ex0 + 2, "detail", CHROME)
+        # caixa do filtro original
+        for z in range(zb0 + 6, zb0 + 9):
+            for y in range(ey1 + 2, by1 + 1):
+                for x in range(ex0 + 1, ex1 + 1):
+                    put(z, y, x, "detail", BUMPER if z < zb0 + 8 else shade(BUMPER, 1.3))
+        # bateria
+        for z in range(zb0 + 3, zb0 + 7):
+            for y in range(by0, by0 + 3):
+                for x in range(ex1 + 1, bx1):
+                    put(z, y, x, "detail", BATT)
+        put(zb0 + 7, by0, ex1 + 1, "detail", TAIL)
+        put(zb0 + 7, by0 + 2, ex1 + 1, "detail", HOSE)
+        # radiador na frente
+        rad = RAD_AL if opts.get("bay_radiador") else RAD
+        for z in range(zb0 + 3, zb1 + 1):
+            for y in range(by0 + 1, by1):
+                put(z, y, bx1, "detail", rad if z % 2 else shade(rad, 0.7))
+        # mangueira
+        for x in range(ex1 + 1, bx1):
+            put(zb0 + 6, int(cy) + 2, x, "detail", HOSE)
+        if opts.get("bay_filtro"):
+            for z in range(zb0 + 6, zb0 + 9):
+                for y in range(ey1 + 2, by1 + 1):
+                    for x in range(ex0 + 1, ex1 + 1):
+                        grid[z][y][x] = None
+            for y in range(ey1 + 2, by1 + 1):
+                for z in range(zb0 + 6, zb0 + 9):
+                    for x in range(ex0 + 2, ex1):
+                        put(z, y, x, "detail", CHROME if y == ey1 + 2 else (CONE if (y + z) % 2 else shade(CONE, 0.7)))
+        if opts.get("bay_coletor"):
+            for y in range(ey0, ey1 + 1):
+                for z in (zb0 + 9, zb0 + 10):
+                    put(z, y, ex0 + 1, "detail", CHROME if z == zb0 + 10 else shade(CHROME, 0.75))
+                    put(z, y, ex0 + 2, "detail", shade(CHROME, 0.85))
+            for z in range(zb0 + 8, zb0 + 11):
+                put(z, ey1 + 1, ex0 + 2, "detail", HOSE)
+        if opts.get("bay_turbo"):
+            for z in range(zb0 + 7, zb0 + 11):
+                for y in range(by0, by0 + 4):
+                    for x in range(ex0, ex0 + 4):
+                        r2 = (y - by0 - 1.5) ** 2 + (z - zb0 - 8.5) ** 2
+                        if r2 <= 3.2:
+                            put(z, y, x, "detail", TURBO_C if r2 > 1.0 else shade(TURBO_C, 0.6))
+            for x in range(ex0, ex1 + 1):
+                put(zb0 + 6, by0 + 3, x, "detail", TURBO_HOT)
+            for x in range(ex0 + 4, bx1):
+                put(zb0 + 9, by0 + 1, x, "detail", CHROME)
+        # tampa do capo levantada (dobradica no para-brisa)
+        import math
+        hl = X1 - cb1 - 1
+        a = math.radians(76)
+        k = 0.0
+        while k <= hl:
+            hx_ = int(round(cb1 + 1 + k * math.cos(a)))
+            hz = int(round(zt + 1 + k * math.sin(a)))
+            for y in range(Y0 + 1, Y1):
+                put(hz, y, hx_, "paint", 0.62)
+                put(hz, y, hx_ - 1, "paint", 0.9)
+            k += 0.5
+        # varetinha segurando o capo
+        for z in range(zb0 + 4, zt + 7):
+            put(z, by1, bx1 - 1, "detail", CHROME)
+
     # faixas de corrida (pintura de fabrica do rival)
     if opts.get("stripe"):
         sc = opts["stripe"]
@@ -390,6 +485,13 @@ OVERLAYS = {
 }
 
 
+# Carro da oficina com capo aberto: base propria + pecas do cofre por cima.
+OPEN = {
+    "brasinha": {"filtro": {"bay_filtro": True}, "coletor": {"bay_coletor": True},
+                 "turbo": {"bay_turbo": True}, "radiador": {"bay_radiador": True}},
+}
+
+
 def diff_grid(base, mod):
     out = [[[None] * LW for _ in range(LH)] for _ in range(NZ)]
     n = 0
@@ -423,7 +525,19 @@ def main():
             op.save(os.path.join(out, f"{cid}_ov_{oname}_paint.png"))
             od.save(os.path.join(out, f"{cid}_ov_{oname}_detail.png"))
             meta[cid]["overlays"].append(oname)
-        # previa composta (para conferir)
+        if cid in OPEN:
+            og = build_car(shape, dict(opts, hood_open=True))
+            topmost_light(og)
+            op, od = to_sheets(og)
+            op.save(os.path.join(out, f"{cid}_open_paint.png"))
+            od.save(os.path.join(out, f"{cid}_open_detail.png"))
+            for bname, bopts in OPEN[cid].items():
+                mg = build_car(shape, dict(opts, hood_open=True, **bopts))
+                topmost_light(mg)
+                dg, n = diff_grid(og, mg)
+                bp, bd = to_sheets(dg)
+                bp.save(os.path.join(out, f"{cid}_ov_bay_{bname}_paint.png"))
+                bd.save(os.path.join(out, f"{cid}_ov_bay_{bname}_detail.png"))
     with open(os.path.join(out, "cars.json"), "w") as f:
         json.dump(meta, f, indent=1)
     print("carros:", ", ".join(CARS))

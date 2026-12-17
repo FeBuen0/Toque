@@ -624,6 +624,148 @@ def casa_bg():
     save(im, "casa_bg.png")
 
 
+# ------------------------------------------------------------------ sala de casa
+def sala():
+    """Sala aconchegante (menu principal): parede, janela, sofa, tapete.
+    PC, porta da garagem e porta da rua sao imagens separadas (brilham ao escolher)."""
+    W, H = 960, 540
+    im = Image.new("RGBA", (W, H), hx("2a1b45"))
+    d = ImageDraw.Draw(im)
+    # papel de parede quente com listras
+    for x in range(0, W, 24):
+        d.rectangle([x, 0, x + 11, 380], fill=hx("7a3e5c"))
+        d.rectangle([x + 12, 0, x + 23, 380], fill=hx("6e3654"))
+    for x in range(6, W, 24):
+        for y in range(10, 380, 40):
+            d.point((x, y), fill=hx("b0587a"))
+    # janela com por do sol + cortinas
+    wx0, wy0, wx1, wy1 = 300, 50, 520, 210
+    for y in range(wy0, wy1):
+        t = (y - wy0) / (wy1 - wy0)
+        d.line([wx0, y, wx1, y], fill=(int(255 - 40 * t), int(150 - 70 * t), int(90 + 60 * t), 255))
+    d.ellipse([380, 140, 440, 200], fill=hx("ffd166"))
+    x = wx0
+    while x < wx1:
+        w = rng.randint(16, 36)
+        h = rng.randint(24, 80)
+        d.rectangle([x, wy1 - h, x + w, wy1], fill=hx("3d2457"))
+        for yy in range(wy1 - h + 6, wy1 - 4, 10):
+            for xx in range(x + 4, x + w - 4, 8):
+                if rng.random() < 0.4:
+                    d.rectangle([xx, yy, xx + 3, yy + 4], fill=hx("ffd166"))
+        x += w + 2
+    for b in ([wx0 - 6, wy0 - 6, wx1 + 6, wy0], [wx0 - 6, wy1, wx1 + 6, wy1 + 8],
+              [wx0 - 6, wy0, wx0, wy1], [wx1, wy0, wx1 + 6, wy1], [409, wy0, 415, wy1]):
+        d.rectangle(b, fill=hx("f4ead8"))
+    d.rectangle([wx0 - 30, wy0 - 16, wx1 + 30, wy0 - 10], fill=hx("4a3226"))
+    for cx0 in (wx0 - 34, wx1 + 4):
+        for k in range(5):
+            d.rectangle([cx0 + k * 6, wy0 - 10, cx0 + k * 6 + 5, wy1 + 40], fill=sh(hx("e4572e"), 0.8 + (k % 2) * 0.2))
+    # quadros de carro na parede
+    for (x, y, col) in [(110, 60, hx("3a86ff")), (580, 70, hx("ffd166"))]:
+        d.rectangle([x, y, x + 90, y + 64], fill=hx("4a3226"))
+        d.rectangle([x + 6, y + 6, x + 84, y + 58], fill=hx("fff3e0"))
+        d.rounded_rectangle([x + 14, y + 30, x + 76, y + 46], 5, fill=col)
+        d.rounded_rectangle([x + 28, y + 20, x + 60, y + 34], 4, fill=col)
+        d.rectangle([x + 32, y + 23, x + 56, y + 31], fill=hx("27406e"))
+        for wx in (x + 26, x + 62):
+            d.ellipse([wx - 6, y + 40, wx + 6, y + 52], fill=hx("1c1a24"))
+    # rodape e piso de taco
+    d.rectangle([0, 380, W, 392], fill=hx("4a3226"))
+    for y in range(392, H, 14):
+        off = (y // 14) % 2 * 30
+        for x in range(-60 + off, W, 60):
+            c = sh(hx("a0643a"), 0.85 + rng.random() * 0.25)
+            d.rectangle([x, y, x + 58, y + 12], fill=c)
+            d.line([x, y + 12, x + 58, y + 12], fill=hx("6b4226"))
+    # tapete
+    d.ellipse([250, 440, 650, 530], fill=hx("3a86ff"))
+    d.ellipse([270, 448, 630, 522], fill=hx("5ce1a6"))
+    d.ellipse([300, 458, 600, 512], fill=hx("ffd166"))
+    # sofa embaixo da janela
+    shaded_rect(d, [270, 300, 550, 400], hx("e4572e"), 10)
+    shaded_rect(d, [256, 330, 296, 420], hx("c94a26"), 8)
+    shaded_rect(d, [524, 330, 564, 420], hx("c94a26"), 8)
+    for k in range(3):
+        shaded_rect(d, [300 + k * 78, 350, 372 + k * 78, 400], hx("f07a4e"), 6)
+    d.rectangle([280, 420, 290, 432], fill=hx("231c33"))
+    d.rectangle([530, 420, 540, 432], fill=hx("231c33"))
+    # almofada e planta
+    shaded_rect(d, [310, 320, 350, 352], hx("ffd166"), 6)
+    shaded_rect(d, [230, 360, 254, 420], hx("8b5a2b"), 4)
+    for k in range(9):
+        a = -2.4 + k * 0.6
+        d.line([242, 360, 242 + math.cos(a) * 34, 360 + math.sin(a) * 40], fill=hx("2d9d6a"), width=6)
+    # luminaria de chao
+    d.line([600, 250, 600, 420], fill=hx("231c33"), width=4)
+    d.polygon([(580, 250), (620, 250), (610, 220), (590, 220)], fill=hx("ffd166"))
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    for k in range(8):
+        gd.ellipse([600 - 140 + k * 15, 250 - 90 + k * 10, 600 + 140 - k * 15, 250 + 90 - k * 10],
+                   fill=(255, 210, 140, 8 + k * 2))
+    im.alpha_composite(glow)
+    save(im, "sala_bg.png")
+
+    # PC na escrivaninha (220x220)
+    im, d = canvas(220, 220)
+    shaded_rect(d, [6, 130, 214, 146], hx("8b5a2b"), 2)
+    d.rectangle([16, 146, 28, 218], fill=hx("6b4226"))
+    d.rectangle([192, 146, 204, 218], fill=hx("6b4226"))
+    shaded_rect(d, [150, 150, 190, 214], hx("3d3546"), 3)
+    d.rectangle([158, 160, 182, 164], fill=hx("5ce1a6"))
+    shaded_rect(d, [30, 20, 160, 112], hx("2b2433"), 6)
+    d.rectangle([38, 28, 152, 104], fill=hx("1d3a6e"))
+    for y in range(28, 104, 3):
+        d.line([38, y, 152, y], fill=hx("23457f"))
+    d.rectangle([46, 38, 70, 58], fill=hx("c8935a"))
+    d.rectangle([78, 38, 102, 58], fill=hx("3a86ff"))
+    d.ellipse([82, 40, 98, 56], fill=hx("5ce1a6"))
+    d.rectangle([46, 66, 140, 72], fill=hx("ffd166"))
+    d.rectangle([46, 78, 120, 82], fill=hx("8fc8ff"))
+    d.rectangle([84, 112, 106, 126], fill=hx("3d3546"))
+    d.rectangle([66, 124, 124, 130], fill=hx("3d3546"))
+    shaded_rect(d, [40, 116, 64, 128], hx("dfe3ee"), 3)
+    shaded_rect(d, [126, 118, 142, 128], hx("dfe3ee"), 5)
+    save(outline(im), "sala_pc.png")
+
+    def door(name, body, frame, extra):
+        im, d = canvas(140, 260)
+        d.rectangle([4, 4, 136, 258], fill=frame)
+        shaded_rect(d, [14, 14, 126, 256], body, 3)
+        for (x0, y0, x1, y1) in ([26, 120, 114, 180], [26, 194, 114, 244]):
+            d.rectangle([x0, y0, x1, y1], outline=sh(body, 0.75), width=3)
+        d.ellipse([104, 138, 118, 152], fill=hx("ffd166"))
+        extra(d)
+        save(outline(im), name)
+
+    def garagem(d):
+        # janelinha mostrando o carro na garagem
+        d.rectangle([26, 26, 114, 104], fill=hx("231c33"))
+        d.rectangle([30, 30, 110, 100], fill=hx("4a2f6b"))
+        d.rounded_rectangle([40, 66, 100, 86], 5, fill=hx("e4572e"))
+        d.rounded_rectangle([52, 54, 86, 70], 4, fill=hx("e4572e"))
+        d.rectangle([56, 57, 82, 66], fill=hx("27406e"))
+        d.ellipse([44, 78, 58, 92], fill=hx("1c1a24"))
+        d.ellipse([82, 78, 96, 92], fill=hx("1c1a24"))
+        d.line([30, 34, 110, 34], fill=hx("fff6d0"), width=2)
+
+    def rua(d):
+        # janelinha com o ceu e o numero da casa
+        d.rectangle([40, 26, 100, 90], fill=hx("231c33"))
+        for y in range(30, 86):
+            t = (y - 30) / 56
+            d.line([44, y, 96, y], fill=(int(255 - 50 * t), int(150 - 60 * t), int(100 + 50 * t), 255))
+        d.line([70, 30, 70, 86], fill=hx("231c33"), width=3)
+        d.line([44, 58, 96, 58], fill=hx("231c33"), width=3)
+        d.rectangle([52, 98, 88, 112], fill=hx("fff3e0"))
+        d.rectangle([60, 101, 64, 109], fill=hx("3a3550"))
+        d.rectangle([70, 101, 80, 109], fill=hx("3a3550"))
+
+    door("sala_porta_garagem.png", hx("5b6b8c"), hx("3d3546"), garagem)
+    door("sala_porta_rua.png", hx("a0643a"), hx("4a3226"), rua)
+
+
 def flags():
     def fl(name, fn):
         im, d = canvas(64, 40)
@@ -795,6 +937,7 @@ def main():
     flags()
     tab_icons()
     print("ui: %d pecas, casa, icones e bandeiras" % len(PART_ART))
+    sala()
 
 
 if __name__ == "__main__":

@@ -5,7 +5,17 @@ Achar carros destruídos, consertar, tunar e correr. Começando pelo Brasil.
 
 Feito em **Godot 4.8** (renderizador Compatibility: roda em PC fraco e, mais tarde, no celular).
 
-## Etapa 4, parte 2: visual do carro (esta versão)
+## Etapa 4: ajustes depois do teste do Fê (esta versão)
+
+- **Casa nova**: a sala é o menu. O **computador** tem as corridas e a viagem, a **porta azul** leva pra garagem (oficina, visual e o carro) e a **porta de madeira** sai dirigindo pra rua.
+- **Oficina com texto curto**: nome de cada parte e de cada peça, e uma linha explicando o que é e o que muda. O carro fica de **capô aberto** mostrando o motor, e um círculo pisca onde a peça vai. Filtro, coletor, turbo e radiador aparecem dentro do cofre.
+- **Som muda com as peças**: escape aberto ronca mais e estala ao aliviar, filtro chia, comando bravo deixa a marcha lenta "galopando", turbo assobia e faz tututu (flutter) ao tirar o pé, câmbio sequencial assobia. Motor mais alto e menos estranho.
+- **Ré**: só entra com o carro realmente parado. No meio do drift o freio só freia.
+- **Direita sempre vira pra direita**, até de ré.
+- **Carro sem faixas**: as camadas do carro não aparecem mais cortadas/piscando.
+- **Corridas mais difíceis**: os rivais andam no limite e erram pouco. Não tem ajuda escondida: ganha quem pilota melhor e tem o carro mais bem montado.
+
+## Etapa 4, parte 2: visual do carro
 
 Na casa, a lata de spray abre a tela de visual. Tudo é cosmético: não muda nada no desempenho.
 

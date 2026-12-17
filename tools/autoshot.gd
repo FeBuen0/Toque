@@ -75,33 +75,46 @@ func _physics_process(dt: float) -> void:
 				_step = 20
 				_e0 = _t
 		20:
-			# casa: menu principal
+			# casa: sala, garagem, computador (mural e viagem)
+			# (cada foto num passo e a mudanca de tela no passo seguinte:
+			# o _shot espera o quadro ser desenhado)
 			if _once("casa", e > 0.6):
-				_shot("02_casa")
-			if _once("casa_mural", e > 0.8):
+				_shot("02_sala")
+			if _once("casa_gar", e > 0.8):
 				world.casa.mode = 1
-			if _once("mural_shot", e > 1.2):
-				_shot("03_mural")
-			if _once("viagem_mode", e > 1.4):
+			if _once("gar_shot", e > 1.0):
+				_shot("02b_garagem")
+			if _once("casa_pc", e > 1.2):
 				world.casa.mode = 2
+			if _once("pc_shot", e > 1.4):
+				_shot("02c_computador")
+			if _once("casa_mural", e > 1.6):
+				world.casa.mode = 3
+			if _once("mural_shot", e > 1.8):
+				_shot("03_mural")
+			if _once("viagem_mode", e > 2.0):
+				world.casa.mode = 4
 				world.casa.sub_cursor = 4
-			if _once("viagem_shot", e > 1.8):
+			if _once("viagem_shot", e > 2.2):
 				_shot("04_viagem")
-				world.casa.mode = 0
+			if _once("go_vis", e > 2.4):
+				world.casa.mode = 1
 				Game.money = 5000
 				world.casa.go_visual.emit()
 			var vm = world.get_node("Visual")
-			if _once("vis_paint", e > 2.2):
+			if _once("vis_paint", e > 2.6):
 				vm.tab = 0
 				vm.row = 1
 				vm.opt = 13
-			if _once("vis_paint_shot", e > 2.6):
+			if _once("vis_paint_shot", e > 2.8):
 				_shot("04a_visual_pintura")
+			if _once("vis_rims", e > 3.0):
 				vm._apply()
 				vm.tab = 1
 				vm.opt = 3
-			if _once("vis_rims_shot", e > 3.0):
+			if _once("vis_rims_shot", e > 3.2):
 				_shot("04b_visual_rodas")
+			if _once("vis_kit", e > 3.4):
 				vm._apply()
 				vm.tab = 2
 				vm.opt = 1
@@ -109,8 +122,9 @@ func _physics_process(dt: float) -> void:
 				vm.opt = 2
 				vm._apply()
 				vm.opt = 3
-			if _once("vis_kit_shot", e > 3.4):
+			if _once("vis_kit_shot", e > 3.6):
 				_shot("04c_visual_kit")
+			if _once("vis_draw", e > 3.7):
 				vm.tab = 3
 				vm.row = 0
 				vm.draw_col = 5
@@ -134,7 +148,8 @@ func _physics_process(dt: float) -> void:
 			if _once("vis_close", e > 4.0):
 				vm._close()
 			if _once("casa2", e > 4.4):
-				_shot("04e_casa_tunada")
+				_shot("04e_garagem_tunada")
+			if _once("casa2_go", e > 4.6):
 				world.casa.go_role.emit()
 				_step = 10
 				_e0 = _t
@@ -187,6 +202,8 @@ func _physics_process(dt: float) -> void:
 			if _once("garagem_compra", e > 1.4):
 				gm._accept()  # compra turbo pequeno (sem pistao forjado)
 				print("turbo: dinheiro %d faults %s pm %.2f" % [Game.money, str(car.faults), car.stats.get_meta("power_mult")])
+			if _once("garagem_turbo2", e > 1.6):
+				_shot("09b_oficina_turbo_instalado")
 			if e > 1.8:
 				Game.installed = {}
 				Game.owned = []

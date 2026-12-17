@@ -43,7 +43,7 @@ func _ready() -> void:
 	_setup_input()
 	_setup_fonts()
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--autoshot=") or a == "--nosave":
+		if a.begins_with("--autoshot=") or a == "--nosave" or a.begins_with("--racebench="):
 			save_enabled = false
 	load_game()
 	for a in OS.get_cmdline_user_args():
@@ -52,6 +52,11 @@ func _ready() -> void:
 			var tool_script: Script = load("res://tools/autoshot.gd")
 			var n := Node.new()
 			n.set_script(tool_script)
+			add_child.call_deferred(n)
+		if a.begins_with("--racebench="):
+			# ferramenta de dev: corrida sem tela, mede tempos dos rivais
+			var n := Node.new()
+			n.set_script(load("res://tools/bench_race.gd"))
 			add_child.call_deferred(n)
 
 
@@ -126,26 +131,41 @@ func apply_to_car(car: Car) -> void:
 
 
 ## Pecas que aparecem no carro do jogador (desempenho + visual).
-func player_overlays() -> Array:
+func player_overlays(inst: Dictionary = {}, hood_open := false) -> Array:
+	if inst.is_empty():
+		inst = installed
 	var out := []
 	if paint_color.a <= 0.0:
 		out.append("velho")  # porta de outra cor e ferrugem ate pintar
-	if installed.get("turbo", "") != "" or installed.get("admissao", "") == "coletor_admissao":
+	if not hood_open and (inst.get("turbo", "") != "" or inst.get("admissao", "") == "coletor_admissao"):
 		out.append("scoop")
-	if installed.get("escape", "") != "":
+	if inst.get("escape", "") != "":
 		out.append("exhaust_big")
-	if installed.get("freios", "") == "freio_grande":
+	if inst.get("freios", "") == "freio_grande":
 		out.append("calipers")
 	if rims != "":
 		out.append(rims)
 	for k in kits:
 		out.append(k)
+	if hood_open:
+		# pecas que aparecem dentro do cofre (capo aberto na oficina)
+		match inst.get("admissao", ""):
+			"filtro_esportivo":
+				out.append("bay_filtro")
+			"coletor_admissao":
+				out.append("bay_coletor")
+		if inst.get("turbo", "") != "":
+			out.append("bay_turbo")
+		if inst.get("arrefecimento", "") != "":
+			out.append("bay_radiador")
 	return out
 
 
 ## Suspensao rebaixa o carro (pixels da arte).
-func player_lower() -> float:
-	match installed.get("suspensao", ""):
+func player_lower(inst: Dictionary = {}) -> float:
+	if inst.is_empty():
+		inst = installed
+	match inst.get("suspensao", ""):
 		"molas_esportivas":
 			return 1.0
 		"coilover":

@@ -16,10 +16,24 @@ enum Row { REPAIR, SLOTS, CARDS }
 
 ## Onde cada peca fica no carro (pixels da arte; x+ frente, y+ direita, z altura).
 const SPOT := {
-	"admissao": Vector3(15, -5, 12), "escape": Vector3(-26, 6, 3), "preparacao": Vector3(17, 0, 13),
-	"turbo": Vector3(16, 6, 13), "internos": Vector3(17, 0, 10), "arrefecimento": Vector3(24, 0, 9),
-	"cambio": Vector3(4, 0, 4), "embreagem": Vector3(8, 0, 5), "suspensao": Vector3(13, 13, 8),
+	"admissao": Vector3(17, 8, 13), "escape": Vector3(-26, 6, 3), "preparacao": Vector3(17, 0, 12),
+	"turbo": Vector3(16, -8, 12), "internos": Vector3(17, 0, 8), "arrefecimento": Vector3(22, 0, 10),
+	"cambio": Vector3(6, 0, 4), "embreagem": Vector3(10, 0, 5), "suspensao": Vector3(13, 13, 9),
 	"pneus": Vector3(13, 14, 5), "freios": Vector3(13, 14, 5),
+}
+## O que e cada parte do carro e o que ela muda (texto curto, pedido do Fe).
+const SLOT_DESC := {
+	"admissao": "Por onde o motor respira. Mais ar: um pouco mais de força e ronco mais aberto.",
+	"escape": "Leva a fumaça do motor pra fora. Escape livre dá força e deixa o carro barulhento.",
+	"preparacao": "Acerto do motor: injeção, comando e cabeçote. Mais força, mas o motor esquenta mais.",
+	"turbo": "Sopra ar com pressão no motor: muita força em giro alto. Faz tututu quando você alivia.",
+	"internos": "Pistões e bielas, o miolo do motor. Forjados aguentam a pressão do turbo sem quebrar.",
+	"arrefecimento": "Radiador que esfria o motor. Motor bravo sem radiador bom superaquece.",
+	"cambio": "As marchas. Relação curta arranca mais forte; sequencial troca quase na hora.",
+	"embreagem": "Liga o motor ao câmbio. Fraca, ela patina quando o motor tem muita força.",
+	"suspensao": "Molas e amortecedores. Mais baixa e firme: vira melhor no asfalto, sofre na terra.",
+	"pneus": "Onde o carro toca o chão. Muda a aderência no asfalto, na terra e no drift.",
+	"freios": "Discos e pastilhas. Freio forte deixa você frear mais tarde antes da curva.",
 }
 const STAT_ICONS := ["potencia", "velocidade", "arrancada", "aderencia", "freio", "troca"]
 
@@ -63,8 +77,9 @@ func _ready() -> void:
 	for n in STAT_ICONS + ["moeda", "ok", "aviso", "chave", "cadeado"]:
 		_tex["stat_" + n] = load("res://assets/ui/stat_%s.png" % n)
 	_tex["bg"] = load("res://assets/ui/casa_bg.png")
-	_paint = load("res://assets/car/brasinha_paint.png")
-	_detail = load("res://assets/car/brasinha_detail.png")
+	# na oficina o carro fica de capo aberto, mostrando o motor
+	_paint = load("res://assets/car/brasinha_open_paint.png")
+	_detail = load("res://assets/car/brasinha_open_detail.png")
 
 
 static func _part_key(slot: String, id: String) -> String:
@@ -89,7 +104,7 @@ func _close() -> void:
 
 func _refresh() -> void:
 	Game.apply_to_car(car)
-	_ovs = CarVisualScript.load_overlays("brasinha", Game.player_overlays())
+	_ovs = CarVisualScript.load_overlays("brasinha", Game.player_overlays({}, true))
 	card_i = maxi(0, _options().find(Game.installed.get(_slot(), "")))
 
 
@@ -154,7 +169,7 @@ func _card_rect(i: int) -> Rect2:
 	var n := _options().size()
 	var w := 108.0
 	var x0 := 240.0 - (n * (w + 8) - 8) / 2.0
-	return Rect2(x0 + i * (w + 8), 172, w, 92)
+	return Rect2(x0 + i * (w + 8), 200, w, 64)
 
 
 func _repair_rect() -> Rect2:
@@ -261,6 +276,7 @@ func _draw_menu() -> void:
 	_draw_condition()
 	_draw_stats()
 	_draw_slots()
+	_draw_info()
 	_draw_cards()
 	if _flash > 0.0:
 		var fc := _flash_col
@@ -268,31 +284,62 @@ func _draw_menu() -> void:
 		c.draw_rect(Rect2(8, 26, 212, 96), fc)
 
 
+func _preview_inst() -> Dictionary:
+	var inst: Dictionary = Game.installed.duplicate()
+	if row == Row.CARDS:
+		inst[_slot()] = _options()[card_i]
+	return inst
+
+
 func _draw_car() -> void:
 	var c := canvas
 	var panel := Rect2(8, 26, 212, 96)
 	c.draw_rect(panel, C_PANEL)
 	c.draw_rect(panel, C_LINE, false, 1.0)
-	var center := Vector2(126, 96)
-	var art := 1.5
+	var center := Vector2(134, 102)
+	var art := 1.7
 	var k := 0.6
+	var ang := 0.62 + 0.3 * sin(_ang * 0.8)
 	var col := Game.paint_color if Game.paint_color.a > 0.0 else Game.PLAYER_BASE.body_color
-	CarVisualScript.draw_stack(c, _paint, _detail, _ovs, Game.livery_texture(), Game.PLAYER_BASE.layers,
-		_ang, center, art, col, k, Game.player_lower())
+	var inst := _preview_inst()
+	var ovs := _ovs if row != Row.CARDS else CarVisualScript.load_overlays("brasinha", Game.player_overlays(inst, true))
+	CarVisualScript.draw_stack(c, _paint, _detail, ovs, null, Game.PLAYER_BASE.layers,
+		ang, center, art, col, k, Game.player_lower(inst), 0.0, 4)
 	# balao: a peca escolhida e onde ela fica no carro
 	var slot := _slot()
-	var id: String = Game.installed.get(slot, "")
-	if row == Row.CARDS:
-		id = _options()[card_i]
+	var id: String = inst.get(slot, "")
 	var sp: Vector3 = SPOT[slot]
-	var lp := Vector2(sp.x, sp.y).rotated(_ang) * art
+	var lp := Vector2(sp.x, sp.y).rotated(ang) * art
 	var anchor := center + Vector2(lp.x, lp.y * k) - Vector2(0, sp.z * art)
 	var box := Rect2(14, 32, 40, 40)
 	c.draw_line(box.get_center() + Vector2(20, 0), anchor, Color(1, 1, 1, 0.7), 1.0)
+	var pulse := 3.0 + 2.0 * absf(sin(_t * 4.0))
+	c.draw_arc(anchor, pulse + 2.0, 0.0, TAU, 16, C_SEL, 1.0)
 	c.draw_circle(anchor, 2.0, C_SEL)
 	c.draw_rect(box, Color("2a1b45"))
 	c.draw_rect(box, C_SEL, false, 1.0)
 	c.draw_texture_rect(_tex[_part_key(slot, id)], box.grow(-4), false)
+	UiDraw.label(c, Vector2(box.position.x, box.end.y + 11), Parts.SLOTS[slot_i]["name"].to_upper(), C_SEL, 8, false, 90)
+
+
+## Faixa de texto: o que e a parte / a peca escolhida e o que ela muda.
+func _draw_info() -> void:
+	var c := canvas
+	var r := Rect2(8, 166, 464, 30)
+	c.draw_rect(r, C_PANEL)
+	var slot := _slot()
+	var title: String = Parts.SLOTS[slot_i]["name"]
+	var text: String = SLOT_DESC[slot]
+	if row == Row.CARDS:
+		var id: String = _options()[card_i]
+		if id == "":
+			title = "%s original" % title
+			text = "A peça que veio de fábrica no carro. Sem ganho, sem risco."
+		else:
+			title = Parts.CATALOG[id]["name"]
+			text = Parts.CATALOG[id]["desc"]
+	UiDraw.label(c, Vector2(r.position.x + 6, r.position.y + 11), title.to_upper(), C_SEL, 8, false)
+	UiDraw.paragraph(c, Vector2(r.position.x + 6, r.position.y + 22), text, Color("fff3e0"), r.size.x - 12, 8, 9.0, 1)
 
 
 func _draw_condition() -> void:
@@ -390,8 +437,10 @@ func _draw_cards() -> void:
 			r.position.y -= 3.0
 		c.draw_rect(r, Color("3a2a5e") if sel else C_PANEL)
 		c.draw_rect(r, C_SEL if sel else (C_GOOD if id == cur else C_LINE), false, 2.0 if sel else 1.0)
-		var pic := Rect2(r.position + Vector2((r.size.x - 64) / 2.0, 4), Vector2(64, 64))
+		var pic := Rect2(r.position + Vector2((r.size.x - 36) / 2.0, 3), Vector2(36, 36))
 		c.draw_texture_rect(_tex[_part_key(_slot(), id)], pic, false)
+		var nm: String = "Original" if id == "" else Parts.CATALOG[id]["name"]
+		UiDraw.label(c, Vector2(r.get_center().x, r.position.y + 49), nm, Color("fff3e0") if sel else Color("c9b8e8"), 8, true, r.size.x - 8)
 		_draw_effects(r, id)
 		# requisitos: desenho da peca necessaria (vermelho se faltar)
 		if id != "" and Parts.CATALOG[id].has("requires"):
@@ -399,20 +448,20 @@ func _draw_cards() -> void:
 			var ry := r.position.y + 4
 			for rs in req:
 				var ok: bool = Game.installed.get(rs, "") == req[rs]
-				c.draw_rect(Rect2(r.end.x - 24, ry, 20, 20), Color("1a0f2e"))
-				c.draw_texture_rect(_tex[req[rs]], Rect2(r.end.x - 23, ry + 1, 18, 18), false,
+				c.draw_rect(Rect2(r.end.x - 19, ry, 16, 16), Color("1a0f2e"))
+				c.draw_texture_rect(_tex[req[rs]], Rect2(r.end.x - 18, ry + 1, 14, 14), false,
 					Color(1, 1, 1) if ok else Color(1, 0.5, 0.5))
-				c.draw_texture_rect(_tex["stat_ok" if ok else "stat_aviso"], Rect2(r.end.x - 30, ry + 12, 10, 10), false)
-				ry += 24
+				c.draw_texture_rect(_tex["stat_ok" if ok else "stat_aviso"], Rect2(r.end.x - 25, ry + 8, 8, 8), false)
+				ry += 18
 		# preco / instalada / sua
-		var py := r.end.y - 6
+		var py := r.end.y - 3
 		if id == cur:
-			c.draw_texture_rect(_tex["stat_ok"], Rect2(r.get_center().x - 8, py - 14, 16, 16), false)
+			c.draw_texture_rect(_tex["stat_ok"], Rect2(r.get_center().x - 5, py - 10, 10, 10), false)
 		elif id == "" or id in Game.owned:
-			c.draw_texture_rect(_tex["stat_ok"], Rect2(r.get_center().x - 6, py - 12, 12, 12), false, Color(1, 1, 1, 0.4))
+			c.draw_texture_rect(_tex["stat_ok"], Rect2(r.get_center().x - 5, py - 10, 10, 10), false, Color(1, 1, 1, 0.4))
 		else:
 			var price: int = Parts.CATALOG[id]["price"]
-			c.draw_texture_rect(_tex["stat_moeda"], Rect2(r.position.x + 10, py - 11, 12, 12), false)
+			c.draw_texture_rect(_tex["stat_moeda"], Rect2(r.get_center().x - 24, py - 9, 10, 10), false)
 			UiDraw.label(c, Vector2(r.get_center().x + 6, py), "%d" % price, C_WARN if Game.money >= price else C_BAD)
 
 
@@ -443,4 +492,4 @@ func _draw_effects(r: Rect2, id: String) -> void:
 		if absf(v) >= 0.15:  # peca forte: seta dupla
 			canvas.draw_colored_polygon(PackedVector2Array([tip + Vector2(0, dy), tip + Vector2(-3, dy * 2),
 				tip + Vector2(3, dy * 2)]), col)
-		y += 15
+		y += 13

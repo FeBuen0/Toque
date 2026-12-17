@@ -11,11 +11,11 @@ enum State { IDLE, COUNTDOWN, RACING, FINISHED }
 ## Rivais: cada um com carro e estilo fixos (independentes do jogador).
 const RIVALS := [
 	{"name": "Zé Turbina", "car": "res://data/cars/rival_azul.tres", "color": Color("3a86ff"),
-		"courage": 0.8, "drifter": false, "mistakes": 0.8, "offset": -6.0, "shortcuts": []},
+		"courage": 1.04, "drifter": false, "mistakes": 0.3, "offset": -6.0, "shortcuts": []},
 	{"name": "Lia Atalho", "car": "res://data/cars/rival_amarelo.tres", "color": Color("ffbe0b"),
-		"courage": 0.84, "drifter": false, "mistakes": 1.2, "offset": 5.0, "shortcuts": [0, 1]},
+		"courage": 1.0, "drifter": false, "mistakes": 0.4, "offset": 5.0, "shortcuts": [0, 1]},
 	{"name": "Kiko Drift", "car": "res://data/cars/rival_roxo.tres", "color": Color("b06cff"),
-		"courage": 0.9, "drifter": true, "mistakes": 2.5, "offset": 0.0, "shortcuts": [2]},
+		"courage": 1.08, "drifter": true, "mistakes": 0.8, "offset": 0.0, "shortcuts": [2]},
 ]
 
 var world: Node

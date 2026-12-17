@@ -70,6 +70,7 @@ var _slip_msg_cd := 0.0
 var _pull := 0.0
 var _rev_hold := 0.0
 var _stop_clamp := false
+var _reversing := false  ## so vira true depois de parar com o freio apertado
 var _impact_cd := 0.0
 
 
@@ -165,17 +166,24 @@ func _physics_process(dt: float) -> void:
 		else:
 			accel += stats.brake_decel * throttle
 	var brake_eff := 0.35 + 0.65 * part_health("freios")
-	if brake > 0.01 and absf(vf) < 2.0:
+	# a re so entra com o carro PARADO de verdade (no drift o carro pode estar
+	# de lado com vf ~ 0 e ainda andando rapido: isso nao conta)
+	if brake > 0.01 and spd < 10.0 and not drifting:
 		_rev_hold += dt
-	elif brake <= 0.01:
+	elif brake <= 0.01 or spd >= 10.0:
 		_rev_hold = 0.0
+	if _rev_hold > 0.25:
+		_reversing = true
+	if throttle > 0.01 or vf > 4.0:
+		_reversing = false
 	if brake > 0.01:
-		if vf > 2.0:
-			# freando: a re so entra depois que o carro para
-			accel -= stats.brake_decel * brake * brake_eff
+		if _reversing:
+			if vf > -Game.kmh_to_px(stats.reverse_kmh):
+				accel -= stats.reverse_accel * brake
+		elif absf(vf) > 0.5:
+			# freando (pra frente ou rodando de costas): so desacelera ate parar
+			accel -= signf(vf) * stats.brake_decel * brake * brake_eff
 			_stop_clamp = true
-		elif vf > -Game.kmh_to_px(stats.reverse_kmh) and (_rev_hold > 0.18 or vf < -2.0):
-			accel -= stats.reverse_accel * brake
 	if boost_time > 0.0:
 		boost_time -= dt
 		if vf > 0.0:
@@ -185,7 +193,7 @@ func _physics_process(dt: float) -> void:
 	accel -= vf * (stats.rolling_drag + surf["drag"]) + vf * absf(vf) * stats.air_drag
 	var vf_before := vf
 	vf += accel * dt
-	if _stop_clamp and vf_before > 0.0 and vf < 0.0:
+	if _stop_clamp and signf(vf_before) != signf(vf):
 		vf = 0.0  # o freio para o carro, nao empurra pra tras
 	_stop_clamp = false
 	if throttle < 0.01 and brake < 0.01 and absf(vf) < 6.0:
@@ -199,7 +207,8 @@ func _physics_process(dt: float) -> void:
 		max_yaw += stats.drift_steer_bonus
 	if handbrake and spd > 30.0:
 		max_yaw *= 1.35
-	var dir := 1.0 if vf >= -1.0 else -1.0
+	# direita sempre gira o carro pra direita, ate de re (decisao do Fe)
+	var dir := 1.0
 	var target_yaw := steer * max_yaw * steer_auth * dir
 	# suspensao torta: o carro puxa para um lado e o volante fica mole
 	var susp := part_health("suspensao")

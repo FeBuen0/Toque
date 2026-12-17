@@ -58,3 +58,25 @@ static func delta_bar(ci: CanvasItem, rect: Rect2, now: float, after: float) -> 
 		ci.draw_rect(Rect2(inner.position + Vector2(inner.size.x * a, 0), Vector2(inner.size.x * (b - a), inner.size.y)), Color("5ce1a6"))
 	elif b < a - 0.002:
 		ci.draw_rect(Rect2(inner.position + Vector2(inner.size.x * b, 0), Vector2(inner.size.x * (a - b), inner.size.y)), Color("ff4d6d"))
+
+
+## Texto quebrado em linhas (palavra inteira) dentro de "width".
+## max_lines > 0 limita; a ultima linha extra e cortada.
+static func paragraph(ci: CanvasItem, pos: Vector2, t: String, col: Color, width: float, size := 8,
+		line_h := 9.0, max_lines := 0) -> void:
+	var f: Font = Game.font_small
+	var lines: Array[String] = []
+	var cur := ""
+	for w in t.split(" "):
+		var test := w if cur == "" else cur + " " + w
+		if f.get_string_size(test, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width and cur != "":
+			lines.append(cur)
+			cur = w
+		else:
+			cur = test
+	if cur != "":
+		lines.append(cur)
+	if max_lines > 0 and lines.size() > max_lines:
+		lines = lines.slice(0, max_lines)
+	for i in lines.size():
+		label(ci, pos + Vector2(0, i * line_h), lines[i], col, size, false, width)

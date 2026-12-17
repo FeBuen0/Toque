@@ -39,6 +39,9 @@ var _half_len := 12.5
 
 
 func _ready() -> void:
+	# filtro linear: as bordas de cada camada giradas ficam lisas e o carro
+	# nao aparece "cortado em faixas" nem pisca quando vira
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var id := car.stats.art_id
 	paint = load("res://assets/car/%s_paint.png" % id)
 	detail = load("res://assets/car/%s_detail.png" % id)
@@ -196,7 +199,8 @@ func _draw() -> void:
 ## pos = centro no chao; art = tamanho de cada pixel da arte; k = achatamento;
 ## low = quanto a carroceria desce (rebaixada); shake = tremida do motor.
 static func draw_stack(ci: CanvasItem, p: Texture2D, d: Texture2D, ovs: Array, liv: Texture2D, n: int,
-		ang: float, pos: Vector2, art: float, color: Color, k: float, low := 0.0, shake := 0.0) -> void:
+		ang: float, pos: Vector2, art: float, color: Color, k: float, low := 0.0, shake := 0.0,
+		sub := 1) -> void:
 	var half := Vector2(LAYER_W, LAYER_H) / 2.0
 	var dst := Rect2(-half, Vector2(LAYER_W, LAYER_H))
 	var rot := Transform2D(ang, Vector2.ZERO)
@@ -211,21 +215,25 @@ static func draw_stack(ci: CanvasItem, p: Texture2D, d: Texture2D, ovs: Array, l
 			pts.append(Vector2(cos(t) * r.x, sin(t) * r.y))
 		ci.draw_colored_polygon(pts, sh)
 	var step := art  # cada camada sobe meio pixel do mundo (1 de tela no jogo)
+	# sub > 1: em telas ampliadas cada camada e repetida em fatias finas,
+	# assim nao sobra vao entre camadas (carro "fatiado" na horizontal)
 	for i in n:
-		var y := -float(i) * step
-		if i >= 3:
-			y += (low - (shake if i > 8 else 0.0)) * art
-		ci.draw_set_transform_matrix(Transform2D(0.0, Vector2(1.0, k), 0.0, pos + Vector2(0, y)) * rot * sc)
-		var src := Rect2(i * LAYER_W, 0, LAYER_W, LAYER_H)
 		var light := 0.78 + 0.22 * float(i) / float(n - 1)
 		var pc := color * (light * 1.25)  # folha "paint" ~200 = cor cheia
 		pc.a = 1.0
 		var dc := Color(light, light, light, 1.0)
-		ci.draw_texture_rect_region(p, dst, src, pc)
-		ci.draw_texture_rect_region(d, dst, src, dc)
-		if liv:
-			ci.draw_texture_rect_region(liv, dst, src, dc)
-		for o in ovs:
-			ci.draw_texture_rect_region(o[0], dst, src, pc)
-			ci.draw_texture_rect_region(o[1], dst, src, dc)
+		var src := Rect2(i * LAYER_W, 0, LAYER_W, LAYER_H)
+		var subs := sub if i < n - 1 else 1
+		for j in subs:
+			var y := -(float(i) + float(j) / float(subs)) * step
+			if i >= 3:
+				y += (low - (shake if i > 8 else 0.0)) * art
+			ci.draw_set_transform_matrix(Transform2D(0.0, Vector2(1.0, k), 0.0, pos + Vector2(0, y)) * rot * sc)
+			ci.draw_texture_rect_region(p, dst, src, pc)
+			ci.draw_texture_rect_region(d, dst, src, dc)
+			if liv:
+				ci.draw_texture_rect_region(liv, dst, src, dc)
+			for o in ovs:
+				ci.draw_texture_rect_region(o[0], dst, src, pc)
+				ci.draw_texture_rect_region(o[1], dst, src, dc)
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)

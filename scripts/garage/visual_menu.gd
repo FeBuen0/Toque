@@ -529,7 +529,7 @@ func _draw_menu() -> void:
 	c.draw_rect(Rect2(8, 50, 280, 214), C_PANEL)
 	var ovs := CarVisualScript.load_overlays("brasinha", pv["overlays"])
 	CarVisualScript.draw_stack(c, _paint, _detail, ovs, Game.livery_texture(), Game.PLAYER_BASE.layers,
-		_ang, Vector2(148, 186), 2.6, pv["color"], 0.6, Game.player_lower())
+		_ang, Vector2(148, 186), 2.6, pv["color"], 0.6, Game.player_lower(), 0.0, 6)
 	if _flash > 0.0:
 		c.draw_rect(Rect2(8, 50, 280, 214), Color(1, 1, 1, _flash * 0.3))
 	c.draw_rect(Rect2(294, 50, 178, 214), C_PANEL)
@@ -652,7 +652,7 @@ func _draw_desenho(pv: Dictionary) -> void:
 	c.draw_rect(Rect2(216, 50, 180, 214), C_PANEL)
 	var ovs := CarVisualScript.load_overlays("brasinha", pv["overlays"])
 	CarVisualScript.draw_stack(c, _paint, _detail, ovs, Game.livery_texture(), Game.PLAYER_BASE.layers,
-		_ang, Vector2(306, 170), 2.0, pv["color"], 0.6, Game.player_lower())
+		_ang, Vector2(306, 170), 2.0, pv["color"], 0.6, Game.player_lower(), 0.0, 4)
 	# ferramentas
 	c.draw_rect(Rect2(400, 50, 72, 214), C_PANEL)
 	for i in TOOLS.size():

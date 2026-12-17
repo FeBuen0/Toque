@@ -86,7 +86,7 @@ func update_inputs(car: Car, dt: float) -> void:
 			handbrake = true
 			brake = 0.0
 	elif spd > allowed:
-		throttle = 0.35
+		throttle = 0.7
 	# se esta muito torto em relacao ao caminho, alivia
 	if absf(diff) > 1.2 and spd > 50.0:
 		throttle = minf(throttle, 0.3)
@@ -111,7 +111,7 @@ func update_inputs(car: Car, dt: float) -> void:
 		_reverse_t -= dt
 		throttle = 0.0
 		brake = 1.0
-		steer = -signf(diff) if absf(diff) > 0.1 else 1.0
+		steer = signf(diff) if absf(diff) > 0.1 else 1.0  # direita sempre gira pra direita
 		handbrake = false
 
 	car.throttle = move_toward(car.throttle, throttle, dt * 6.0)

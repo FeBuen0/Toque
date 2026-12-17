@@ -451,4 +451,4 @@ func open_garage() -> void:
 func _on_garage_closed() -> void:
 	_refresh_player()
 	Game.save_game()
-	casa.open()
+	casa.open("garagem")
