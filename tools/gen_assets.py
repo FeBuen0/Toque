@@ -20,6 +20,8 @@ import random
 import numpy as np
 from PIL import Image, ImageDraw
 
+from vox_buildings import draw_house_vox
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 rng = random.Random(1979)
 nrng = np.random.default_rng(1979)
@@ -367,7 +369,7 @@ def draw_window(dr, x, y, w, h, lit=False, frame=hx("f4ead8"), bars=False, curta
         dr.line([x + 2, ay + 6, x + 2, ay + 9], fill=(60, 80, 120, 140))  # pinga
 
 
-def draw_house(w, d, h, kind="house", wall=None):
+def _draw_house_2d(w, d, h, kind="house", wall=None):
     """Casa/predio na vista 3/4, desenhado em 2x (mais pixels = mais detalhe).
     w, d, h em unidades do mundo; a imagem sai com o dobro do tamanho."""
     dv = max(8, round(d * VIEW_K))   # profundidade do telhado na tela (unid. do mundo)
@@ -626,6 +628,7 @@ def draw_house(w, d, h, kind="house", wall=None):
     dr.rectangle([0, D, W2 - 1, D + 1], fill=(30, 15, 45, 170))
     dr.line([0, D + 2, W2 - 1, D + 2], fill=(30, 15, 45, 90))
     img.info["dv"], img.info["hv"] = dv, hv
+    img.info["wall"] = wall
     return img
 
 
@@ -659,7 +662,26 @@ def draw_text5(dr, x, y, text, col, scale=2, shadow=None):
         x += 6 * scale
 
 
+_VOX_SEED = [100]
+
+
+def draw_house(w, d, h, kind="house", wall=None, oficina=False):
+    """Predio em voxel (mesmo estilo da garagem). Chama a versao 2D antiga so
+    para manter o mesmo sorteio do mapa e reaproveitar a cor de parede."""
+    old = _draw_house_2d(w, d, h, kind, wall)
+    _VOX_SEED[0] += 1
+    img = draw_house_vox(w, d, h, kind, wall=old.info["wall"][:3], seed=_VOX_SEED[0],
+                         view_k=VIEW_K, height_s=HEIGHT_S,
+                         dv=old.info["dv"], hv=old.info["hv"], oficina=oficina)
+    img.info["dv"], img.info["hv"] = old.info["dv"], old.info["hv"]
+    return img
+
+
 def draw_oficina(w, d, h):
+    return draw_house(w, d, h, "shop", wall=hx("e8e2f0"), oficina=True)
+
+
+def _draw_oficina_2d(w, d, h):
     """Oficina do jogador: portao de enrolar aberto, elevador e letreiro."""
     img = draw_house(w, d, h, "shop", wall=hx("e8e2f0"))
     dr = ImageDraw.Draw(img)
@@ -1337,7 +1359,7 @@ for i in range(CL_N):
     arr_[:, :, :3] = np.clip(arr_[:, :, :3] * tint, 0, 255)
     layer = Image.alpha_composite(Image.fromarray(arr_.astype(np.uint8)),
                                   detail.crop((i * CL_W, 0, (i + 1) * CL_W, CL_H)))
-    layer = layer.resize((CL_W, round(CL_H * VIEW_K)), Image.NEAREST)
-    ic.alpha_composite(layer, (0, 30 - i))
+    layer = layer.resize((CL_W // 2, round(CL_H / 2 * VIEW_K)), Image.NEAREST)
+    ic.alpha_composite(layer, (0, 30 - i // 2))
 ic.save(os.path.join(ROOT, "icon.png"))
 print("ok:", len(layout["buildings"]), "predios,", len(layout["props"]), "props, atlas", AW, "x", AH)

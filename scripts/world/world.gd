@@ -413,6 +413,8 @@ func _build_garage() -> void:
 	casa.go_race.connect(_go_race)
 	casa.go_pink.connect(func(rival: int) -> void:
 		_go_race("pink", {"pink": rival}))
+	casa.go_boss.connect(func(b: int) -> void:
+		_go_race("boss", {"boss": b}))
 	casa.car_changed.connect(_refresh_player)
 	casa.go_config.connect(func() -> void:
 		_settings_from_pause = false

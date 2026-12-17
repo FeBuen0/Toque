@@ -140,10 +140,11 @@ func show_results(st: Array, prize: int, note := "") -> void:
 		var mark := "> " if r["is_player"] else "  "
 		txt += "%s%d. %s - %s   %s\n" % [mark, i + 1, r["name"], r["car"].stats.display_name, t]
 	if note != "":
-		txt += "\n%s\n\n" % note
+		txt += "\n%s\n" % note
+	txt += "\nPREMIO: R$ %d     SALDO: R$ %d     NIVEL %d\n\n" % [prize, Game.money, Game.level()]
+	if race.pink_rival >= 0 or race.boss >= 0:
 		txt += "ESPACO voltar pra casa"
 	else:
-		txt += "\nPREMIO: R$ %d     SALDO: R$ %d\n\n" % [prize, Game.money]
 		txt += "ENTER correr de novo    ESPACO voltar pra casa"
 	results_label.text = txt
 

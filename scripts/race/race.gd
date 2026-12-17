@@ -35,6 +35,8 @@ var _marker_label: Node2D
 var _t := 0.0
 ## Racha (pink slip): indice do rival em RIVALS, ou -1 numa corrida normal.
 var pink_rival := -1
+## Chefao (Etapa 6): indice em Game.BOSSES, ou -1.
+var boss := -1
 var _base_laps := 0
 var _last_opts := {}
 
@@ -109,6 +111,7 @@ func start_race(opts: Dictionary = {}) -> void:
 	if _base_laps == 0:
 		_base_laps = int(track["laps"])
 	pink_rival = int(opts.get("pink", -1))
+	boss = int(opts.get("boss", -1))
 	track["laps"] = 2 if pink_rival >= 0 else _base_laps
 	_clear_rivals()
 	world.skids.clear_marks()
@@ -118,19 +121,37 @@ func start_race(opts: Dictionary = {}) -> void:
 	race_time = 0.0
 	var grid: Array = track["grid"]
 	var slot := 0
-	for k in RIVALS.size():
-		if pink_rival >= 0 and k != pink_rival:
-			continue
-		var r: Dictionary = RIVALS[k]
+	var lineup: Array = []
+	if boss >= 0:
+		var b: Dictionary = Game.BOSSES[boss]
+		lineup.append({"name": b["name"].capitalize(), "color": b["color"], "courage": b["courage"],
+			"drifter": b["drifter"], "mistakes": b["mistakes"], "offset": 0.0, "shortcuts": b["shortcuts"],
+			"stats": Game.tuned_stats(b["model"], b["parts"], b["color"]), "kits": b["kits"],
+			"lower": b["lower"]})
+	else:
+		# rivais de sempre, com o carro melhorando conforme o seu nivel
+		var tune: Dictionary = Game.RIVAL_TUNE[clampi(Game.level() - 1, 0, Game.RIVAL_TUNE.size() - 1)]
+		for k in RIVALS.size():
+			if pink_rival >= 0 and k != pink_rival:
+				continue
+			var r: Dictionary = RIVALS[k].duplicate()
+			var st: CarStats = load(r["car"])
+			r["stats"] = Parts.build_stats(st, tune) if not tune.is_empty() else st
+			r["kits"] = []
+			r["lower"] = 0.0
+			lineup.append(r)
+	for r in lineup:
 		var d: CpuDriver = CpuDriverScript.new()
 		d.name = r["name"]
 		d.color = r["color"]
-		d.corner_courage = r["courage"]
+		d.corner_courage = float(r["courage"]) + float(Game.diff()["rival"])
 		d.drifter = r["drifter"]
 		d.mistakes_per_min = r["mistakes"]
 		d.line_offset = r["offset"]
 		d.path = build_path(r["shortcuts"])
-		var c: Car = world.spawn_car(load(r["car"]), d)
+		d.look_overlays = r["kits"]
+		d.look_lower = r["lower"]
+		var c: Car = world.spawn_car(r["stats"], d)
 		var g: Array = grid[slot]
 		slot += 1
 		c.reset_to(Vector2(g[0], g[1]), g[2])
@@ -270,9 +291,32 @@ func _show_results() -> void:
 	var st := standings()
 	var prizes: Array = track["prizes"]
 	var pos := st.find(player_racer())
-	var prize: int = prizes[pos] if pos < prizes.size() and pink_rival < 0 else 0
-	Game.money += prize
+	var prize: int = prizes[pos] if pos < prizes.size() and pink_rival < 0 and boss < 0 else 0
+	# premio cresce um pouco com o nivel (corridas mais dificeis) e muda com a dificuldade
+	prize = int(round(prize * (1.0 + 0.08 * (Game.level() - 1)) * float(Game.diff()["prize"]) / 10.0) * 10.0)
 	var note := ""
+	var rep := 0
+	if boss >= 0:
+		var b: Dictionary = Game.BOSSES[boss]
+		if pos == 0:
+			prize = int(round(int(b["prize"]) * float(Game.diff()["prize"]) / 10.0) * 10.0)
+			if not b["id"] in Game.bosses_beaten:
+				Game.bosses_beaten.append(b["id"])
+			rep = int(b["rep"])
+			note = "VOCÊ VENCEU %s! TROFÉU NA ESTANTE." % b["name"]
+		else:
+			rep = 30
+			note = "%s GANHOU. MELHORE O CARRO E TENTE DE NOVO." % b["name"]
+	elif pink_rival >= 0:
+		rep = 150 if pos == 0 else 20
+	else:
+		rep = Game.REP_RACE[clampi(pos, 0, Game.REP_RACE.size() - 1)]
+	Game.money += prize
+	Game.career["races"] += 1
+	Game.career["earned"] += prize
+	if pos == 0:
+		Game.career["wins"] += 1
+	var lvl_note := Game.add_rep(rep)
 	if pink_rival >= 0:
 		var model: String = String(load(RIVALS[pink_rival]["car"]).art_id)
 		var bet := Game.PLAYER_BASE.display_name
@@ -283,6 +327,9 @@ func _show_results() -> void:
 		else:
 			Game.remove_car(Game.current)
 			note = "PERDEU O CARRO: %s" % bet
+	if lvl_note != "":
+		note = (note + "  " if note != "" else "") + lvl_note
+	note = ("+%d REP" % rep) + ("   " + note if note != "" else "")
 	Game.refresh_junk()
 	Game.save_game()
 	hud.show_results(st, prize, note)
@@ -296,7 +343,7 @@ func finish_and_return(restart: bool) -> void:
 	state = State.IDLE
 	world.car.controls_enabled = true
 	hud.on_race_end()
-	if restart and pink_rival < 0:
+	if restart and pink_rival < 0 and boss < 0:
 		start_race(_last_opts)
 	else:
 		world.go_home()

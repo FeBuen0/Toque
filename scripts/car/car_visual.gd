@@ -8,9 +8,11 @@ extends Node2D
 ## Fica no no de entidades (ordenado por Y) na tela; o carro (fisica) fica a parte.
 ## O farol vai num no de "chao" que o mundo passa em ground_layer.
 
-const LAYER_W := 64
-const LAYER_H := 36
-const LAYER_STEP := 0.5
+const LAYER_W := 128
+const LAYER_H := 72
+## Etapa 6: carros com 4x mais voxels. Cada voxel tem metade do tamanho de
+## um "pixel de arte" antigo: quem chama continua passando o tamanho antigo.
+const RES := 0.5
 
 var car: Car
 var ground_layer: Node2D
@@ -49,6 +51,9 @@ func _ready() -> void:
 	body_color = car.stats.body_color
 	if car.driver == null:
 		set_look(Game.player_overlays(), Game.player_lower(), Game.livery_texture())
+	elif not car.driver.get("look_overlays").is_empty():
+		ov_tex = load_overlays(id, car.driver.get("look_overlays"))
+		lower = float(car.driver.get("look_lower"))
 	var add_mat := CanvasItemMaterial.new()
 	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 
@@ -207,14 +212,18 @@ func _draw() -> void:
 static func draw_stack(ci: CanvasItem, p: Texture2D, d: Texture2D, ovs: Array, liv: Texture2D, n: int,
 		ang: float, pos: Vector2, art: float, color: Color, k: float, low := 0.0, shake := 0.0,
 		sub := 1) -> void:
+	art *= RES
+	low /= RES
+	shake /= RES
+	sub = maxi(1, ceili(float(sub) * RES))
 	var half := Vector2(LAYER_W, LAYER_H) / 2.0
 	var dst := Rect2(-half, Vector2(LAYER_W, LAYER_H))
 	var rot := Transform2D(ang, Vector2.ZERO)
 	var sc := Transform2D(0.0, Vector2.ONE * art, 0.0, Vector2.ZERO)
 	# sombra macia no chao (elipse em degraus, sem quadrado)
-	ci.draw_set_transform_matrix(Transform2D(0.0, Vector2(1.0, k), 0.0, pos + Vector2(1.5, 1.5) * art * 2.0) * rot * sc)
+	ci.draw_set_transform_matrix(Transform2D(0.0, Vector2(1.0, k), 0.0, pos + Vector2(3.0, 3.0) * art * 2.0) * rot * sc)
 	var sh := Color(0.1, 0.04, 0.18, 0.22)
-	for r in [Vector2(27, 15), Vector2(25, 13.5), Vector2(23, 12)]:
+	for r in [Vector2(56, 26), Vector2(52, 23.5), Vector2(48, 21)]:
 		var pts := PackedVector2Array()
 		for a in 20:
 			var t := TAU * a / 20.0
@@ -232,8 +241,8 @@ static func draw_stack(ci: CanvasItem, p: Texture2D, d: Texture2D, ovs: Array, l
 		var subs := sub if i < n - 1 else 1
 		for j in subs:
 			var y := -(float(i) + float(j) / float(subs)) * step
-			if i >= 3:
-				y += (low - (shake if i > 8 else 0.0)) * art
+			if i >= 6:
+				y += (low - (shake if i > 16 else 0.0)) * art
 			ci.draw_set_transform_matrix(Transform2D(0.0, Vector2(1.0, k), 0.0, pos + Vector2(0, y)) * rot * sc)
 			ci.draw_texture_rect_region(p, dst, src, pc)
 			ci.draw_texture_rect_region(d, dst, src, dc)

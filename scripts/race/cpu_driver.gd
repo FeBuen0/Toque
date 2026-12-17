@@ -15,6 +15,9 @@ var drifter := false
 var mistakes_per_min := 0.0
 ## Deslocamento lateral da linha (px), para nao andarem todos em fila.
 var line_offset := 0.0
+## Visual do carro (chefoes): pecas visiveis e rebaixamento.
+var look_overlays: Array = []
+var look_lower := 0.0
 
 var _idx := 1
 var _mistake_t := 0.0

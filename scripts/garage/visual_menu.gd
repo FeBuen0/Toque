@@ -339,7 +339,7 @@ func _build_draw_textures() -> void:
 			var c := lv.top_look.get_pixel(x, y)
 			if c.a <= 0.0:
 				continue
-			if lv.top_map[y * Livery.LW + x] >= 0:
+			if lv.paintable_top(x, y):
 				c = col * (c.r * 1.25)
 				c.a = 1.0
 			else:

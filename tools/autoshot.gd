@@ -308,7 +308,7 @@ func _physics_process(dt: float) -> void:
 				print("ferro: carros %d dinheiro %d" % [Game.cars.size(), Game.money])
 			if _once("gar2", e > 0.8):
 				cs.mode = 1
-				cs.cursor = 4  # seta proximo carro
+				cs.cursor = 5  # seta proximo carro
 				cs._accept()
 			if _once("gar2_shot", e > 1.1):
 				_shot("18_garagem_carro2")
@@ -319,6 +319,7 @@ func _physics_process(dt: float) -> void:
 			if _once("of2_close", e > 1.9):
 				world.garage_menu._close()
 			if _once("pink_mode", e > 2.1):
+				Game.rep = 300  # racha libera no nivel 2
 				cs.mode = 6
 				cs.sub_cursor = 1
 			if _once("pink_shot", e > 2.4):
@@ -346,4 +347,50 @@ func _physics_process(dt: float) -> void:
 			if _once("pink_res", e > 0.3):
 				_shot("22_racha_resultado")
 			if e > 0.8:
+				# Etapa 6: carreira e chefao
+				world.race.finish_and_return(false)
+				Game.rep = 700
+				var cs = world.casa
+				cs.mode = 7  # CARREIRA
+				cs.sub_cursor = 3
+				_step = 30
+				_e0 = _t
+		30:
+			var cs = world.casa
+			if _once("carreira", e > 0.4):
+				_shot("23_carreira")
+			if _once("boss_go", e > 0.6):
+				cs._accept()
+				var d: CpuDriver = CpuDriverScript.new()
+				d.path = world.race.build_path([0, 1, 2])
+				d.corner_courage = 1.25
+				d.reset_progress(car.global_position)
+				car.driver = d
+				_step = 31
+				_e0 = _t
+		31:
+			if _once("boss_largada", e > 2.0):
+				_shot("24_chefao_largada")
+			if _once("boss_corrida", e > 14.0):
+				_shot("25_chefao_corrida")
+			if world.race.hud.results_visible():
+				for r in world.race.standings():
+					print("BOSS RESULT %s %s %.2f" % [r["name"], r["finished"], r["finish_time"]])
+				print("bosses %s rep %d nivel %d" % [str(Game.bosses_beaten), Game.rep, Game.level()])
+				_step = 32
+				_e0 = _t
+			if e > 300.0:
+				print("TIMEOUT chefao")
+				get_tree().quit()
+		32:
+			if _once("boss_res", e > 0.3):
+				_shot("26_chefao_resultado")
+			if _once("boss_back", e > 0.8):
+				world.race.finish_and_return(false)
+				Game.bosses_beaten = ["tonhao", "marquinhos", "bia"]
+				world.casa.mode = 0
+				world.casa.cursor = 1
+			if _once("trofeus", e > 1.2):
+				_shot("27_sala_trofeus")
+			if e > 1.5:
 				get_tree().quit()

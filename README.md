@@ -5,7 +5,18 @@ Achar carros destruídos, consertar, tunar e correr. Começando pelo Brasil.
 
 Feito em **Godot 4.8** (renderizador Compatibility: roda em PC fraco e, mais tarde, no celular).
 
-## Etapa 5: ferro-velho, racha e som de verdade (esta versão)
+## Etapa 6: visual novo, carreira e chefões (esta versão)
+
+- **Visual todo refeito** no estilo da garagem isométrica de referência: tudo agora é modelado em voxel e iluminado (sol de fim de tarde, sombras, luzes quentes), virando pixel art.
+- **Carros muito mais fiéis**: o dobro de resolução, com faróis, grade, maçanetas, retrovisores, frisos, rodas de verdade. Brasinha (hatch popular quadradinho), Vespa Amarela (hatch alemão GTI), Faísca Azul (sedã japonês anos 90) e Roxinho GT (cupê de farol escamoteável). Sem marcas.
+- **Tela inicial nova**: a casa com a Oficina Toque na rua, fim de tarde, seu carro parado na porta.
+- **Sala (lobby) nova**: computador, porta da garagem, porta da rua e a **estante de troféus** (ganha troféu a cada chefão).
+- **Garagem nova**: parede de ferramentas, armários vermelhos, elevador azul, plantas, letreiro neon.
+- **Cidade**: os 211 prédios e casas foram refeitos em 3D (janelas, varandas, toldos, caixas d'água, oficina com portão aberto).
+- **Carreira** (clique na estante de troféus): nível de 1 a 7 com reputação (REP) ganha em cada corrida, dificuldade Fácil/Normal/Difícil, e 3 **chefões** do Brasil: Tonhão (nível 2), Marquinhos Nitro (nível 4) e Bia, Rainha da Vila (nível 6). 1 contra 1, prêmio alto.
+- Rivais ficam mais fortes conforme seu nível; prêmios crescem junto. Racha só a partir do nível 2.
+
+## Etapa 5: ferro-velho, racha e som de verdade
 
 - **Vários carros**: a garagem guarda até 4 carros. Na garagem, as setas do lado do carro trocam o carro que você usa. Cada carro tem suas peças, estado, pintura e desenho.
 - **Ferro-velho** (no computador): carros detonados e baratos. Cada um mostra o estado de cada parte. As ofertas mudam depois de cada corrida. Consertar custa dinheiro (só o Brasinha é de graça).
@@ -122,6 +133,7 @@ tools/         gerador da arte, bancada de testes do carro, screenshots automát
 # Regerar toda a pixel art e o mapa (Python 3 + Pillow + numpy); os carros vêm de tools/gen_cars.py
 python3 tools/gen_assets.py
 python3 tools/gen_ui.py      # ícones das peças, casa e bandeiras
+python3 tools/gen_scenes.py  # tela inicial, sala e garagem (voxel, ~1 min)
 
 # Bancada: mede 0-100, velocidade final e frenagem
 godot --headless res://tools/bench_car.tscn
@@ -137,10 +149,10 @@ godot --headless --export-release "Windows Desktop" build/windows/Toque.exe
 
 1. **Sentir o carro** ✅
 2. **Corrida contra 3 CPUs, atalhos e prêmio em dinheiro** ✅
-3. **Garagem/oficina: peças, compatibilidade, dano por batida** ✅ (esta etapa)
-4. Visual: pintura, adesivos, grafite, desenho livre, rodas, kits
-5. Ferro-velho e corridas valendo o carro
-6. Progressão, dificuldade e chefões
+3. **Garagem/oficina: peças, compatibilidade, dano por batida** ✅
+4. **Visual: pintura, adesivos, grafite, desenho livre, rodas, kits** ✅
+5. **Ferro-velho e corridas valendo o carro** ✅
+6. **Progressão, dificuldade e chefões** ✅ (esta etapa)
 
 Modos de corrida planejados: pista, rua, arrancada, drift e descida de montanha (touge).
 

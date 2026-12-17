@@ -57,6 +57,121 @@ var save_enabled := true
 ## Uma janela por cima (configuracoes) segura a entrada dos menus de baixo.
 var modal_open := false
 
+# ------------------------------------------------------------------ Etapa 6: carreira
+## Dificuldade: muda dinheiro, precos, quanto o carro quebra e o ritmo dos
+## rivais. Nada de ajuda escondida na corrida: os rivais so andam mais ou
+## menos no limite.
+const DIFFICULTY := {
+	"facil": {"name": "FÁCIL", "prize": 1.3, "cost": 0.8, "damage": 0.6, "rival": -0.07,
+		"desc": "Prêmio maior, peças baratas, quebra menos, rivais calmos."},
+	"normal": {"name": "NORMAL", "prize": 1.0, "cost": 1.0, "damage": 1.0, "rival": 0.0,
+		"desc": "Do jeito que o jogo foi pensado."},
+	"dificil": {"name": "DIFÍCIL", "prize": 0.8, "cost": 1.25, "damage": 1.4, "rival": 0.05,
+		"desc": "Prêmio menor, tudo caro, quebra fácil, rivais no limite."},
+}
+## Reputacao (REP) para cada nivel e o titulo do piloto.
+const LEVELS := [0, 250, 600, 1100, 1800, 2700, 3800]
+const LEVEL_TITLES := ["NOVATO", "CONHECIDO NA RUA", "PILOTO DE BAIRRO", "TERROR DA VILA",
+	"NOME RESPEITADO", "LENDA LOCAL", "REI DA VILA"]
+## REP por posicao numa corrida normal.
+const REP_RACE := [100, 60, 35, 15]
+## Chefoes do Brasil: carro proprio todo preparado, 1 contra 1, 3 voltas.
+const BOSSES := [
+	{"id": "tonhao", "name": "TONHÃO", "model": "rival_amarelo", "level": 2, "prize": 6000, "rep": 300,
+		"color": Color("f2c230"), "courage": 1.08, "mistakes": 0.25, "drifter": false, "shortcuts": [0, 1],
+		"parts": {"admissao": "filtro_esportivo", "escape": "escape_4x1", "preparacao": "estagio_1",
+			"suspensao": "molas_esportivas", "pneus": "pneu_bom"},
+		"kits": ["lights", "rim_estrela_preta", "exhaust_big"], "lower": 1.0,
+		"desc": "Dono do ferro-velho. Rei do atalho."},
+	{"id": "marquinhos", "name": "MARQUINHOS NITRO", "model": "rival_azul", "level": 4, "prize": 15000, "rep": 500,
+		"color": Color("23212b"), "courage": 1.1, "mistakes": 0.15, "drifter": false, "shortcuts": [],
+		"parts": {"admissao": "coletor_admissao", "escape": "escape_inox", "preparacao": "estagio_2",
+			"internos": "pistoes_forjados", "turbo": "turbo_pequeno", "arrefecimento": "radiador_reforcado",
+			"embreagem": "embreagem_reforcada", "suspensao": "coilover", "pneus": "pneu_semislick",
+			"freios": "freio_grande"},
+		"kits": ["wing", "rim_raios_dourada", "skirt", "lip", "calipers"], "lower": 2.0,
+		"desc": "Sedã preto de turbo. Fortíssimo na reta."},
+	{"id": "bia", "name": "BIA, RAINHA DA VILA", "model": "rival_roxo", "level": 6, "prize": 40000, "rep": 900,
+		"color": Color("f2efe8"), "courage": 1.13, "mistakes": 0.1, "drifter": true, "shortcuts": [2],
+		"parts": {"admissao": "coletor_admissao", "escape": "escape_inox", "preparacao": "estagio_2",
+			"internos": "pistoes_forjados", "turbo": "turbo_grande", "arrefecimento": "radiador_reforcado",
+			"embreagem": "embreagem_reforcada", "cambio": "cambio_sequencial", "suspensao": "coilover",
+			"pneus": "pneu_semislick", "freios": "freio_grande"},
+		"kits": ["wing", "rim_estrela_vermelha", "lip", "skirt", "exhaust_big", "calipers"], "lower": 2.0,
+		"desc": "Cupê branco, roda vermelha. Nunca perdeu."},
+]
+## Os rivais das corridas normais tambem melhoram o carro conforme seu nivel.
+const RIVAL_TUNE := [
+	{},
+	{},
+	{"admissao": "filtro_esportivo", "pneus": "pneu_bom"},
+	{"admissao": "filtro_esportivo", "escape": "escape_4x1", "pneus": "pneu_bom", "freios": "pastilha_esportiva"},
+	{"admissao": "filtro_esportivo", "escape": "escape_4x1", "preparacao": "estagio_1", "pneus": "pneu_bom",
+		"freios": "pastilha_esportiva", "suspensao": "molas_esportivas"},
+	{"admissao": "coletor_admissao", "escape": "escape_inox", "preparacao": "estagio_2", "pneus": "pneu_semislick",
+		"freios": "pastilha_esportiva", "suspensao": "molas_esportivas"},
+	{"admissao": "coletor_admissao", "escape": "escape_inox", "preparacao": "estagio_2", "pneus": "pneu_semislick",
+		"freios": "freio_grande", "suspensao": "coilover", "cambio": "cambio_curto"},
+]
+var difficulty := "normal"
+var rep := 0
+var bosses_beaten: Array = []
+var career := {"races": 0, "wins": 0, "earned": 0}
+
+
+func diff() -> Dictionary:
+	return DIFFICULTY.get(difficulty, DIFFICULTY["normal"])
+
+
+## Preco com a dificuldade (pecas, conserto, ferro-velho, visual).
+func price(base: int) -> int:
+	return int(round(base * float(diff()["cost"]) / 10.0) * 10.0)
+
+
+func level() -> int:
+	var lv := 1
+	for i in LEVELS.size():
+		if rep >= LEVELS[i]:
+			lv = i + 1
+	return lv
+
+
+func level_title(lv := -1) -> String:
+	if lv < 0:
+		lv = level()
+	return LEVEL_TITLES[clampi(lv - 1, 0, LEVEL_TITLES.size() - 1)]
+
+
+## REP do nivel atual e do proximo (para a barrinha).
+func level_span() -> Vector2i:
+	var lv := level()
+	var a: int = LEVELS[lv - 1]
+	var b: int = LEVELS[lv] if lv < LEVELS.size() else a
+	return Vector2i(a, b)
+
+
+## Ganha REP; devolve o texto de "subiu de nivel" (ou "").
+func add_rep(amount: int) -> String:
+	var before := level()
+	rep += amount
+	var after := level()
+	if after > before:
+		return "SUBIU PRO NÍVEL %d: %s" % [after, level_title(after)]
+	return ""
+
+
+func boss_unlocked(i: int) -> bool:
+	return level() >= int(BOSSES[i]["level"])
+
+
+## Monta o carro de um chefao (ou rival tunado): stats ja com as pecas.
+func tuned_stats(model: String, parts: Dictionary, color := Color(0, 0, 0, 0)) -> CarStats:
+	var base: CarStats = load(MODELS[model]["res"])
+	var s := Parts.build_stats(base, parts)
+	if color.a > 0.0:
+		s.body_color = color
+	return s
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -274,7 +389,7 @@ func repair_cost() -> int:
 	var total := 0.0
 	for k in condition:
 		total += (1.0 - condition[k]) * Parts.REPAIR_BASE[k]
-	return int(round(total / 10.0) * 10.0)
+	return price(int(total))
 
 
 func repair_all() -> void:
@@ -289,6 +404,7 @@ func save_game() -> void:
 		"version": 3, "money": money, "best_drift": best_drift, "owned": owned,
 		"cosmetics_owned": cosmetics_owned, "country": country,
 		"cars": cars, "current": current, "uid_next": _uid_next, "junk": junk, "pink_won": pink_won,
+		"difficulty": difficulty, "rep": rep, "bosses_beaten": bosses_beaten, "career": career,
 	}
 	_store_current()
 	if livery:
@@ -310,6 +426,14 @@ func load_game() -> void:
 	owned = data.get("owned", [])
 	cosmetics_owned = data.get("cosmetics_owned", [])
 	country = str(data.get("country", "brasil"))
+	difficulty = str(data.get("difficulty", "normal"))
+	if not DIFFICULTY.has(difficulty):
+		difficulty = "normal"
+	rep = int(data.get("rep", 0))
+	bosses_beaten = data.get("bosses_beaten", [])
+	var cr: Dictionary = data.get("career", {})
+	for k in career:
+		career[k] = int(cr.get(k, 0))
 	if int(data.get("version", 2)) < 3:
 		# save antigo: um carro so (o Brasinha)
 		var rec := _new_record("brasinha")
@@ -424,8 +548,8 @@ func refresh_junk() -> void:
 			cond[part] = v
 			avg += v
 		avg /= condition.size()
-		var price := int(round(MODELS[m]["value"] * (0.12 + 0.3 * avg) / 50.0) * 50.0)
-		junk.append({"model": m, "condition": cond, "price": price})
+		var pr := price(int(round(MODELS[m]["value"] * (0.12 + 0.3 * avg) / 50.0) * 50.0))
+		junk.append({"model": m, "condition": cond, "price": pr})
 
 
 func _notification(what: int) -> void:

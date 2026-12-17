@@ -21,6 +21,22 @@ const SPOT := {
 	"cambio": Vector3(6, 0, 4), "embreagem": Vector3(10, 0, 5), "suspensao": Vector3(13, 13, 9),
 	"pneus": Vector3(13, 14, 5), "freios": Vector3(13, 14, 5),
 }
+static var _spots := {}
+
+
+## Ponto da peca no carro atual (tools/gen_cars.py grava em cars.json).
+func _spot(slot: String) -> Vector3:
+	if _spots.is_empty():
+		var f := FileAccess.open("res://assets/car/cars.json", FileAccess.READ)
+		if f:
+			_spots = JSON.parse_string(f.get_as_text())
+	var aid := Game.PLAYER_BASE.art_id
+	var sp = _spots.get(aid, {}).get("spots", {}).get(slot)
+	if sp is Array:
+		return Vector3(sp[0], sp[1], sp[2])
+	return SPOT.get(slot, Vector3.ZERO)
+
+
 ## O que e cada parte do carro e o que ela muda (texto curto, pedido do Fe).
 const SLOT_DESC := {
 	"admissao": "Por onde o motor respira. Mais ar: um pouco mais de força e ronco mais aberto.",
@@ -247,7 +263,7 @@ func _install(id: String) -> void:
 	if id == cur:
 		return
 	if id != "" and id not in Game.owned:
-		var price: int = Parts.CATALOG[id]["price"]
+		var price: int = Game.price(Parts.CATALOG[id]["price"])
 		if Game.money < price:
 			_shake = 0.35
 			return
@@ -321,7 +337,7 @@ func _draw_car() -> void:
 	# balao: a peca escolhida e onde ela fica no carro
 	var slot := _slot()
 	var id: String = inst.get(slot, "")
-	var sp: Vector3 = SPOT[slot]
+	var sp: Vector3 = _spot(slot)
 	var lp := Vector2(sp.x, sp.y).rotated(ang) * art
 	var anchor := center + Vector2(lp.x, lp.y * k) - Vector2(0, sp.z * art)
 	var box := Rect2(14, 32, 40, 40)
@@ -473,7 +489,7 @@ func _draw_cards() -> void:
 		elif id == "" or id in Game.owned:
 			c.draw_texture_rect(_tex["stat_ok"], Rect2(r.get_center().x - 5, py - 10, 10, 10), false, Color(1, 1, 1, 0.4))
 		else:
-			var price: int = Parts.CATALOG[id]["price"]
+			var price: int = Game.price(Parts.CATALOG[id]["price"])
 			c.draw_texture_rect(_tex["stat_moeda"], Rect2(r.get_center().x - 24, py - 9, 10, 10), false)
 			UiDraw.label(c, Vector2(r.get_center().x + 6, py), "%d" % price, C_WARN if Game.money >= price else C_BAD)
 

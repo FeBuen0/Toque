@@ -1,9 +1,9 @@
 {
  "brasinha": {
   "shape": "hatch",
-  "layers": 24,
-  "layer_w": 64,
-  "layer_h": 36,
+  "layers": 48,
+  "layer_w": 128,
+  "layer_h": 72,
   "overlays": [
    "velho",
    "scoop",
@@ -39,13 +39,72 @@
    "rim_colmeia_branca",
    "rim_colmeia_vermelha",
    "rim_colmeia_azul"
-  ]
+  ],
+  "length": 94,
+  "width": 40,
+  "spots": {
+   "admissao": [
+    10.5,
+    5.5,
+    10.4
+   ],
+   "escape": [
+    -24.0,
+    5.5,
+    3.0
+   ],
+   "preparacao": [
+    11.5,
+    0.0,
+    10.9
+   ],
+   "turbo": [
+    11.0,
+    -6.0,
+    9.9
+   ],
+   "internos": [
+    11.5,
+    0.0,
+    8.4
+   ],
+   "arrefecimento": [
+    20.5,
+    0.0,
+    9.4
+   ],
+   "cambio": [
+    5.0,
+    0.0,
+    3.0
+   ],
+   "embreagem": [
+    7.5,
+    0.0,
+    3.5
+   ],
+   "suspensao": [
+    15.0,
+    8.5,
+    6.6
+   ],
+   "pneus": [
+    15.0,
+    10.0,
+    3.6
+   ],
+   "freios": [
+    15.0,
+    10.0,
+    3.6
+   ]
+  }
  },
  "rival_azul": {
   "shape": "seda",
-  "layers": 24,
-  "layer_w": 64,
-  "layer_h": 36,
+  "layers": 48,
+  "layer_w": 128,
+  "layer_h": 72,
   "overlays": [
    "velho",
    "scoop",
@@ -81,13 +140,72 @@
    "rim_colmeia_branca",
    "rim_colmeia_vermelha",
    "rim_colmeia_azul"
-  ]
+  ],
+  "length": 114,
+  "width": 44,
+  "spots": {
+   "admissao": [
+    17.0,
+    5.5,
+    10.6
+   ],
+   "escape": [
+    -29.0,
+    6.5,
+    3.0
+   ],
+   "preparacao": [
+    18.0,
+    0.0,
+    11.1
+   ],
+   "turbo": [
+    17.5,
+    -6.0,
+    10.1
+   ],
+   "internos": [
+    18.0,
+    0.0,
+    8.6
+   ],
+   "arrefecimento": [
+    25.5,
+    0.0,
+    9.6
+   ],
+   "cambio": [
+    11.5,
+    0.0,
+    3.0
+   ],
+   "embreagem": [
+    14.0,
+    0.0,
+    3.5
+   ],
+   "suspensao": [
+    16.0,
+    9.5,
+    7.0
+   ],
+   "pneus": [
+    16.0,
+    11.0,
+    4.0
+   ],
+   "freios": [
+    16.0,
+    11.0,
+    4.0
+   ]
+  }
  },
  "rival_amarelo": {
   "shape": "compacto",
-  "layers": 24,
-  "layer_w": 64,
-  "layer_h": 36,
+  "layers": 48,
+  "layer_w": 128,
+  "layer_h": 72,
   "overlays": [
    "velho",
    "scoop",
@@ -99,6 +217,7 @@
    "exhaust_big",
    "calipers",
    "rim_raios_prata",
+   "rim_raios_preta",
    "rim_raios_dourada",
    "rim_raios_branca",
    "rim_raios_vermelha",
@@ -121,15 +240,75 @@
    "rim_colmeia_branca",
    "rim_colmeia_vermelha",
    "rim_colmeia_azul"
-  ]
+  ],
+  "length": 100,
+  "width": 42,
+  "spots": {
+   "admissao": [
+    10.5,
+    5.5,
+    10.7
+   ],
+   "escape": [
+    -25.5,
+    6.0,
+    3.0
+   ],
+   "preparacao": [
+    11.5,
+    0.0,
+    11.2
+   ],
+   "turbo": [
+    11.0,
+    -6.0,
+    10.2
+   ],
+   "internos": [
+    11.5,
+    0.0,
+    8.7
+   ],
+   "arrefecimento": [
+    22.0,
+    0.0,
+    9.7
+   ],
+   "cambio": [
+    5.0,
+    0.0,
+    3.0
+   ],
+   "embreagem": [
+    7.5,
+    0.0,
+    3.5
+   ],
+   "suspensao": [
+    15.5,
+    9.0,
+    6.8
+   ],
+   "pneus": [
+    15.5,
+    10.5,
+    3.8
+   ],
+   "freios": [
+    15.5,
+    10.5,
+    3.8
+   ]
+  }
  },
  "rival_roxo": {
   "shape": "cupe",
-  "layers": 24,
-  "layer_w": 64,
-  "layer_h": 36,
+  "layers": 48,
+  "layer_w": 128,
+  "layer_h": 72,
   "overlays": [
    "velho",
+   "scoop",
    "wing",
    "rack",
    "lights",
@@ -160,6 +339,65 @@
    "rim_colmeia_branca",
    "rim_colmeia_vermelha",
    "rim_colmeia_azul"
-  ]
+  ],
+  "length": 108,
+  "width": 46,
+  "spots": {
+   "admissao": [
+    14.5,
+    5.5,
+    7.5
+   ],
+   "escape": [
+    -27.5,
+    7.0,
+    2.8
+   ],
+   "preparacao": [
+    15.5,
+    0.0,
+    8.0
+   ],
+   "turbo": [
+    15.0,
+    -6.0,
+    7.0
+   ],
+   "internos": [
+    15.5,
+    0.0,
+    5.5
+   ],
+   "arrefecimento": [
+    24.0,
+    0.0,
+    6.5
+   ],
+   "cambio": [
+    9.0,
+    0.0,
+    3.0
+   ],
+   "embreagem": [
+    11.5,
+    0.0,
+    3.5
+   ],
+   "suspensao": [
+    14.0,
+    10.0,
+    7.1
+   ],
+   "pneus": [
+    14.0,
+    11.5,
+    4.1
+   ],
+   "freios": [
+    14.0,
+    11.5,
+    4.1
+   ]
+  }
  }
 }

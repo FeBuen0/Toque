@@ -88,6 +88,7 @@ func part_health(part: String) -> float:
 func damage(part: String, amount: float) -> void:
 	if not take_damage or amount <= 0.0:
 		return
+	amount *= float(Game.diff()["damage"])
 	var before: float = condition[part]
 	condition[part] = clampf(before - amount, 0.0, 1.0)
 	if before >= 0.25 and condition[part] < 0.25:
