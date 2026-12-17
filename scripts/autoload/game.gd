@@ -265,7 +265,7 @@ func toggle_fullscreen() -> void:
 
 # ------------------------------------------------------------------ audio
 ## Configuracoes de som (0..10) salvas em user://config.json.
-var audio := {"geral": 8, "motor": 7, "efeitos": 8, "mudo": false}
+var audio := {"geral": 8, "motor": 7, "efeitos": 8, "mudo": false, "camera": 0}
 const CONFIG_PATH := "user://config.json"
 var _engine_lp: AudioEffectLowPassFilter
 

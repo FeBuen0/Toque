@@ -165,7 +165,18 @@ func _physics_process(dt: float) -> void:
 				_place(Vector2(1150, 1640), 0.3, 0.0)
 			if _once("oficina_fora", e > 0.8):
 				_shot("05_carro_rua")
-			if e > 1.0:
+			if _once("cam1", e > 0.85):
+				world.set_camera_mode(1)
+			if _once("cam1s", e > 1.1):
+				_shot("05b_camera_de_cima")
+				world.set_camera_mode(2)
+			if _once("cam2s", e > 1.35):
+				_shot("05c_primeira_pessoa")
+				world.set_camera_mode(3)
+			if _once("cam3s", e > 1.6):
+				_shot("05d_camera_classica")
+				world.set_camera_mode(0)
+			if e > 1.8:
 				# poste: passa por cima a 80 km/h, nao pode parar o carro
 				_place(Vector2(1120, 576), 0.0, 80.0)
 				_step = 11

@@ -22,6 +22,7 @@ const KnockableScript := preload("res://scripts/world/knockable.gd")
 const GarageScript := preload("res://scripts/garage/garage_menu.gd")
 const CasaScript := preload("res://scripts/home/casa.gd")
 const VisualScript := preload("res://scripts/garage/visual_menu.gd")
+const View3DScript := preload("res://scripts/world3d/view3d.gd")
 
 var layout: Dictionary
 var car: Car
@@ -42,6 +43,7 @@ var _time := 0.0
 var garage_pos := Vector2.ZERO
 var garage_menu: CanvasLayer
 var casa: CanvasLayer
+var view3d: CanvasLayer  ## visao 3D (Etapa 7); a fisica continua aqui no 2D
 
 
 func _ready() -> void:
@@ -67,6 +69,12 @@ func _ready() -> void:
 	_build_walls()
 	_build_camera()
 	_build_ui()
+	view3d = CanvasLayer.new()
+	view3d.set_script(View3DScript)
+	view3d.name = "View3D"
+	add_child(view3d)
+	view3d.setup(self)
+	set_camera_mode(int(Game.audio.get("camera", 0)), false)
 	race = Node.new()
 	race.name = "Race"
 	race.set_script(RaceScript)
@@ -152,6 +160,7 @@ func reset_car() -> void:
 	else:
 		car.reset_to(_spawn_pos, _spawn_rot)
 	camera.snap_to_target()
+	view3d.snap()
 
 
 # ------------------------------------------------------------------ predios
@@ -379,6 +388,27 @@ func _process(dt: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if car.controls_enabled and event.is_action_pressed("resetar"):
 		reset_car()
+	elif car.controls_enabled and event.is_action_pressed("camera"):
+		set_camera_mode((int(Game.audio.get("camera", 0)) + 1) % 4)
+
+
+## 0 = 3a pessoa, 1 = de cima (3D), 2 = 1a pessoa, 3 = classica (2D antiga)
+func set_camera_mode(m: int, announce := true) -> void:
+	Game.audio["camera"] = m
+	var on := m < 3
+	view3d.visible = on
+	for c in get_children():
+		if c is CanvasItem:
+			c.visible = not on
+	if on:
+		view3d.cam_mode = m
+		view3d.snap()
+		if announce:
+			view3d.cycle_camera_label()
+	elif announce:
+		hud.set_zone("CÂMERA CLÁSSICA")
+	if announce:
+		Game.save_audio()
 
 
 # ------------------------------------------------------------------ casa e oficina
@@ -464,6 +494,7 @@ func _go_role() -> void:
 	car.reset_to(_spawn_pos, _spawn_rot)
 	camera.snap_to_target()
 	car.controls_enabled = true
+	view3d.snap()
 	hud.show_hud()
 
 
@@ -475,6 +506,7 @@ func _go_race(_race_id: String, opts: Dictionary = {}) -> void:
 	car.controls_enabled = true
 	race.start_race(opts)
 	camera.snap_to_target()
+	view3d.snap()
 
 
 func _refresh_player() -> void:
