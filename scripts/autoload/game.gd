@@ -230,6 +230,7 @@ func _setup_input() -> void:
 	_action("confirmar", [KEY_ENTER, KEY_KP_ENTER], [JOY_BUTTON_A], [])
 	_action("tela_cheia", [KEY_F11], [], [])
 	_action("buzina", [KEY_H], [JOY_BUTTON_X], [])
+	_action("camera", [KEY_C], [JOY_BUTTON_BACK], [])
 
 
 func _action(name: String, keys: Array, buttons: Array, axes: Array) -> void:
