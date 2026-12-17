@@ -22,8 +22,26 @@ var theme: Theme
 var money := 0
 var best_drift := 0
 const SAVE_PATH := "user://toque_save.json"
-const PLAYER_BASE: CarStats = preload("res://data/cars/brasinha.tres")
-## Garagem do jogador (por enquanto um carro so: o Brasinha).
+## Modelos de carro que existem (ferro-velho, pink slip). value = preco novo.
+const MODELS := {
+	"brasinha": {"res": "res://data/cars/brasinha.tres", "value": 4000},
+	"rival_amarelo": {"res": "res://data/cars/rival_amarelo.tres", "value": 9000},
+	"rival_azul": {"res": "res://data/cars/rival_azul.tres", "value": 12000},
+	"rival_roxo": {"res": "res://data/cars/rival_roxo.tres", "value": 18000},
+}
+const MAX_CARS := 4
+## Carro em uso (os campos abaixo sao sempre os do carro atual).
+var PLAYER_BASE: CarStats = preload("res://data/cars/brasinha.tres")
+## Garagem (Etapa 5): todos os carros do jogador. Cada um guarda modelo,
+## pecas instaladas, estado e visual. O carro atual fica "aberto" nas
+## variaveis soltas (installed, condition...) e e guardado ao trocar.
+var cars: Array = []
+var current := 0
+var _uid_next := 1
+## Ofertas do ferro-velho (mudam depois de cada corrida).
+var junk: Array = []
+## Rivais cujo carro voce ja ganhou no racha (pink slip).
+var pink_won: Array = []
 var installed := {}          ## slot -> id da peca (Parts.CATALOG); "" = original
 var owned: Array = []        ## pecas compradas (instaladas ou guardadas)
 var condition := {"motor": 1.0, "cambio": 1.0, "suspensao": 1.0, "pneus": 1.0, "freios": 1.0, "lataria": 1.0}
@@ -36,6 +54,8 @@ var livery: Livery
 ## Pais onde o jogador esta (Etapa 4: so Brasil tem corridas).
 var country := "brasil"
 var save_enabled := true
+## Uma janela por cima (configuracoes) segura a entrada dos menus de baixo.
+var modal_open := false
 
 
 func _ready() -> void:
@@ -45,7 +65,13 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--autoshot=") or a == "--nosave" or a.begins_with("--racebench="):
 			save_enabled = false
+	_setup_audio()
 	load_game()
+	if cars.is_empty():
+		cars = [_new_record("brasinha")]
+		_load_current(0)
+	if junk.is_empty():
+		refresh_junk()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--autoshot="):
 			# ferramenta de dev: dirige sozinho e tira screenshots
@@ -121,6 +147,54 @@ func toggle_fullscreen() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
+# ------------------------------------------------------------------ audio
+## Configuracoes de som (0..10) salvas em user://config.json.
+var audio := {"geral": 8, "motor": 7, "efeitos": 8, "mudo": false}
+const CONFIG_PATH := "user://config.json"
+var _engine_lp: AudioEffectLowPassFilter
+
+
+func _setup_audio() -> void:
+	for b in ["Motor", "Efeitos"]:
+		if AudioServer.get_bus_index(b) == -1:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, b)
+			AudioServer.set_bus_send(i, "Master")
+	_engine_lp = AudioEffectLowPassFilter.new()
+	_engine_lp.cutoff_hz = 3000.0
+	AudioServer.add_bus_effect(AudioServer.get_bus_index("Motor"), _engine_lp)
+	if FileAccess.file_exists(CONFIG_PATH):
+		var d = JSON.parse_string(FileAccess.get_file_as_string(CONFIG_PATH))
+		if typeof(d) == TYPE_DICTIONARY:
+			for k in audio:
+				if d.has(k):
+					audio[k] = d[k] if k == "mudo" else int(d[k])
+	apply_audio()
+
+
+func apply_audio() -> void:
+	var vols := {"Master": audio["geral"], "Motor": audio["motor"], "Efeitos": audio["efeitos"]}
+	for b in vols:
+		var i := AudioServer.get_bus_index(b)
+		var v: float = float(vols[b]) / 10.0
+		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v * v, 0.0001)))
+		AudioServer.set_bus_mute(i, v <= 0.0)
+	AudioServer.set_bus_mute(0, bool(audio["mudo"]) or int(audio["geral"]) == 0)
+
+
+func save_audio() -> void:
+	var f := FileAccess.open(CONFIG_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(audio))
+
+
+## Timbre do motor: escape aberto e pe no fundo = mais agudo/brilhante.
+func set_engine_tone(open: float, load: float) -> void:
+	if _engine_lp:
+		_engine_lp.cutoff_hz = 1800.0 + 2500.0 * load + 6000.0 * open
+
+
 # ------------------------------------------------------------------ garagem e save
 ## Aplica as pecas e o estado do carro do jogador num Car.
 func apply_to_car(car: Car) -> void:
@@ -135,7 +209,7 @@ func player_overlays(inst: Dictionary = {}, hood_open := false) -> Array:
 	if inst.is_empty():
 		inst = installed
 	var out := []
-	if paint_color.a <= 0.0:
+	if paint_color.a <= 0.0 and (PLAYER_BASE.art_id == "brasinha" or cars.is_empty() or cars[current].get("rusty", false)):
 		out.append("velho")  # porta de outra cor e ferrugem ate pintar
 	if not hood_open and (inst.get("turbo", "") != "" or inst.get("admissao", "") == "coletor_admissao"):
 		out.append("scoop")
@@ -179,9 +253,10 @@ func livery_texture() -> Texture2D:
 		var p: Image = (load("res://assets/car/%s_paint.png" % id) as Texture2D).get_image()
 		var d: Image = (load("res://assets/car/%s_detail.png" % id) as Texture2D).get_image()
 		livery = Livery.new(p, d)
-		if save_enabled and FileAccess.file_exists("user://livery_top.png"):
-			var t := Image.load_from_file("user://livery_top.png")
-			var sd := Image.load_from_file("user://livery_side.png")
+		var lp := _livery_path()
+		if save_enabled and FileAccess.file_exists(lp + "_top.png"):
+			var t := Image.load_from_file(lp + "_top.png")
+			var sd := Image.load_from_file(lp + "_side.png")
 			if t and t.get_size() == livery.top.get_size():
 				t.convert(Image.FORMAT_RGBA8)
 				livery.top = t
@@ -194,7 +269,7 @@ func livery_texture() -> Texture2D:
 
 ## O Brasinha conserta de graca (decisao do Fe). Outros carros pagam.
 func repair_cost() -> int:
-	if PLAYER_BASE.resource_path.ends_with("brasinha.tres"):
+	if PLAYER_BASE.art_id == "brasinha":
 		return 0
 	var total := 0.0
 	for k in condition:
@@ -211,14 +286,14 @@ func save_game() -> void:
 	if not save_enabled:
 		return
 	var data := {
-		"version": 2, "money": money, "best_drift": best_drift,
-		"installed": installed, "owned": owned, "condition": condition,
-		"paint": paint_color.to_html() if paint_color.a > 0.0 else "",
-		"rims": rims, "kits": kits, "cosmetics_owned": cosmetics_owned, "country": country,
+		"version": 3, "money": money, "best_drift": best_drift, "owned": owned,
+		"cosmetics_owned": cosmetics_owned, "country": country,
+		"cars": cars, "current": current, "uid_next": _uid_next, "junk": junk, "pink_won": pink_won,
 	}
+	_store_current()
 	if livery:
-		livery.top.save_png("user://livery_top.png")
-		livery.side.save_png("user://livery_side.png")
+		livery.top.save_png(_livery_path() + "_top.png")
+		livery.side.save_png(_livery_path() + "_side.png")
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data, "\t"))
@@ -232,19 +307,125 @@ func load_game() -> void:
 		return
 	money = int(data.get("money", 0))
 	best_drift = int(data.get("best_drift", 0))
-	for k in data.get("installed", {}):
-		installed[k] = str(data["installed"][k])
 	owned = data.get("owned", [])
-	for k in data.get("condition", {}):
-		if condition.has(k):
-			condition[k] = clampf(float(data["condition"][k]), 0.0, 1.0)
-	var pc: String = data.get("paint", "")
-	if pc != "":
-		paint_color = Color.html(pc)
-	rims = str(data.get("rims", ""))
-	kits = data.get("kits", [])
 	cosmetics_owned = data.get("cosmetics_owned", [])
 	country = str(data.get("country", "brasil"))
+	if int(data.get("version", 2)) < 3:
+		# save antigo: um carro so (o Brasinha)
+		var rec := _new_record("brasinha")
+		rec["uid"] = 0  # desenho antigo fica em user://livery_top.png
+		for k in data.get("installed", {}):
+			rec["installed"][k] = str(data["installed"][k])
+		for k in data.get("condition", {}):
+			rec["condition"][k] = clampf(float(data["condition"][k]), 0.0, 1.0)
+		rec["paint"] = str(data.get("paint", ""))
+		rec["rims"] = str(data.get("rims", ""))
+		rec["kits"] = data.get("kits", [])
+		cars = [rec]
+		current = 0
+	else:
+		cars = data.get("cars", [])
+		current = int(data.get("current", 0))
+		_uid_next = int(data.get("uid_next", 1))
+		junk = data.get("junk", [])
+		pink_won = data.get("pink_won", [])
+	if cars.is_empty():
+		cars = [_new_record("brasinha")]
+	_load_current(clampi(current, 0, cars.size() - 1))
+
+
+# ------------------------------------------------------------------ varios carros
+func _new_record(model: String) -> Dictionary:
+	var rec := {"model": model, "uid": _uid_next, "installed": {}, "paint": "", "rims": "", "kits": [],
+		"condition": {"motor": 1.0, "cambio": 1.0, "suspensao": 1.0, "pneus": 1.0, "freios": 1.0, "lataria": 1.0}}
+	_uid_next += 1
+	return rec
+
+
+func _livery_path() -> String:
+	if cars.is_empty() or int(cars[current].get("uid", 0)) == 0:
+		return "user://livery"
+	return "user://livery_%d" % int(cars[current]["uid"])
+
+
+## Guarda as variaveis soltas no registro do carro atual.
+func _store_current() -> void:
+	if cars.is_empty():
+		return
+	var rec: Dictionary = cars[current]
+	rec["installed"] = installed.duplicate()
+	rec["condition"] = condition.duplicate()
+	rec["paint"] = paint_color.to_html() if paint_color.a > 0.0 else ""
+	rec["rims"] = rims
+	rec["kits"] = kits.duplicate()
+
+
+func _load_current(i: int) -> void:
+	current = i
+	var rec: Dictionary = cars[i]
+	PLAYER_BASE = load(MODELS[rec["model"]]["res"])
+	installed = {}
+	for k in rec.get("installed", {}):
+		installed[k] = str(rec["installed"][k])
+	for k in condition:
+		condition[k] = clampf(float(rec.get("condition", {}).get(k, 1.0)), 0.0, 1.0)
+	var pc: String = rec.get("paint", "")
+	paint_color = Color.html(pc) if pc != "" else Color(0, 0, 0, 0)
+	rims = str(rec.get("rims", ""))
+	kits = rec.get("kits", []).duplicate()
+	livery = null  # recriado sob demanda para o modelo certo
+
+
+## Troca o carro em uso (garagem).
+func select_car(i: int) -> void:
+	if i == current or i < 0 or i >= cars.size():
+		return
+	save_game()
+	_load_current(i)
+
+
+## Coloca um carro novo na garagem. cond = estado de cada parte (0..1).
+func add_car(model: String, cond: Dictionary = {}, rusty := false) -> bool:
+	if cars.size() >= MAX_CARS:
+		return false
+	_store_current()
+	var rec := _new_record(model)
+	for k in cond:
+		rec["condition"][k] = cond[k]
+	rec["rusty"] = rusty
+	cars.append(rec)
+	return true
+
+
+## Tira um carro da garagem (perdeu no racha ou vendeu). Nunca o ultimo.
+func remove_car(i: int) -> void:
+	if cars.size() <= 1:
+		return
+	_store_current()
+	cars.remove_at(i)
+	_load_current(0 if i == current else (current - 1 if i < current else current))
+
+
+func car_name(rec: Dictionary) -> String:
+	var st: CarStats = load(MODELS[rec["model"]]["res"])
+	return st.display_name
+
+
+## Ofertas novas do ferro-velho: carros detonados, baratos.
+func refresh_junk() -> void:
+	junk.clear()
+	var models := MODELS.keys()
+	for k in 3:
+		var m: String = models[randi() % models.size()]
+		var cond := {}
+		var avg := 0.0
+		for part in condition:
+			var v := snappedf(randf_range(0.08, 0.6), 0.01)
+			cond[part] = v
+			avg += v
+		avg /= condition.size()
+		var price := int(round(MODELS[m]["value"] * (0.12 + 0.3 * avg) / 50.0) * 50.0)
+		junk.append({"model": m, "condition": cond, "price": price})
 
 
 func _notification(what: int) -> void:

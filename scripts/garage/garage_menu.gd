@@ -77,17 +77,25 @@ func _ready() -> void:
 	for n in STAT_ICONS + ["moeda", "ok", "aviso", "chave", "cadeado"]:
 		_tex["stat_" + n] = load("res://assets/ui/stat_%s.png" % n)
 	_tex["bg"] = load("res://assets/ui/casa_bg.png")
-	# na oficina o carro fica de capo aberto, mostrando o motor
-	_paint = load("res://assets/car/brasinha_open_paint.png")
-	_detail = load("res://assets/car/brasinha_open_detail.png")
+
 
 
 static func _part_key(slot: String, id: String) -> String:
 	return "stock_" + slot if id == "" else id
 
 
+func _sfx(path: String) -> void:
+	var p := AudioStreamPlayer.new()
+	p.stream = load(path)
+	p.bus = "Efeitos"
+	add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)
+
+
 func open(c: Car) -> void:
 	car = c
+	_sfx("res://assets/sfx/capo_abre.ogg")
 	row = Row.SLOTS
 	root.visible = true
 	_refresh()
@@ -98,13 +106,18 @@ func is_open() -> bool:
 
 
 func _close() -> void:
+	_sfx("res://assets/sfx/capo_fecha.ogg")
 	root.visible = false
 	closed.emit()
 
 
 func _refresh() -> void:
 	Game.apply_to_car(car)
-	_ovs = CarVisualScript.load_overlays("brasinha", Game.player_overlays({}, true))
+	# na oficina o carro fica de capo aberto, mostrando o motor
+	var aid := Game.PLAYER_BASE.art_id
+	_paint = load("res://assets/car/%s_open_paint.png" % aid)
+	_detail = load("res://assets/car/%s_open_detail.png" % aid)
+	_ovs = CarVisualScript.load_overlays(aid, Game.player_overlays({}, true))
 	card_i = maxi(0, _options().find(Game.installed.get(_slot(), "")))
 
 
@@ -302,7 +315,7 @@ func _draw_car() -> void:
 	var ang := 0.62 + 0.3 * sin(_ang * 0.8)
 	var col := Game.paint_color if Game.paint_color.a > 0.0 else Game.PLAYER_BASE.body_color
 	var inst := _preview_inst()
-	var ovs := _ovs if row != Row.CARDS else CarVisualScript.load_overlays("brasinha", Game.player_overlays(inst, true))
+	var ovs := _ovs if row != Row.CARDS else CarVisualScript.load_overlays(Game.PLAYER_BASE.art_id, Game.player_overlays(inst, true))
 	CarVisualScript.draw_stack(c, _paint, _detail, ovs, null, Game.PLAYER_BASE.layers,
 		ang, center, art, col, k, Game.player_lower(inst), 0.0, 4)
 	# balao: a peca escolhida e onde ela fica no carro
@@ -325,7 +338,7 @@ func _draw_car() -> void:
 ## Faixa de texto: o que e a parte / a peca escolhida e o que ela muda.
 func _draw_info() -> void:
 	var c := canvas
-	var r := Rect2(8, 166, 464, 30)
+	var r := Rect2(8, 166, 464, 32)
 	c.draw_rect(r, C_PANEL)
 	var slot := _slot()
 	var title: String = Parts.SLOTS[slot_i]["name"]
@@ -338,8 +351,8 @@ func _draw_info() -> void:
 		else:
 			title = Parts.CATALOG[id]["name"]
 			text = Parts.CATALOG[id]["desc"]
-	UiDraw.label(c, Vector2(r.position.x + 6, r.position.y + 11), title.to_upper(), C_SEL, 8, false)
-	UiDraw.paragraph(c, Vector2(r.position.x + 6, r.position.y + 22), text, Color("fff3e0"), r.size.x - 12, 8, 9.0, 1)
+	UiDraw.label(c, Vector2(r.position.x + 6, r.position.y + 9), title.to_upper(), C_SEL, 8, false)
+	UiDraw.paragraph(c, Vector2(r.position.x + 6, r.position.y + 19), text, Color("fff3e0"), r.size.x - 12, 8, 9.0, 2)
 
 
 func _draw_condition() -> void:

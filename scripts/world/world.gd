@@ -345,10 +345,14 @@ func _build_ui() -> void:
 
 	var pause := CanvasLayer.new()
 	pause.set_script(PauseScript)
+	pause.name = "Pause"
 	pause.layer = 40
 	add_child(pause)
 	pause.reset_requested.connect(reset_car)
 	pause.abort_requested.connect(go_home)
+	pause.settings_requested.connect(func() -> void:
+		_settings_from_pause = true
+		_settings().open())
 
 
 func _on_start() -> void:
@@ -407,6 +411,28 @@ func _build_garage() -> void:
 			get_node("Visual").open(car))
 	casa.go_role.connect(_go_role)
 	casa.go_race.connect(_go_race)
+	casa.go_pink.connect(func(rival: int) -> void:
+		_go_race("pink", {"pink": rival}))
+	casa.car_changed.connect(_refresh_player)
+	casa.go_config.connect(func() -> void:
+		_settings_from_pause = false
+		_settings().open())
+
+
+var _settings_from_pause := false
+var _settings_node: CanvasLayer
+
+
+## Tela de configuracoes (criada uma vez, por cima de tudo).
+func _settings() -> CanvasLayer:
+	if _settings_node == null:
+		_settings_node = CanvasLayer.new()
+		_settings_node.set_script(preload("res://scripts/ui/settings_menu.gd"))
+		add_child(_settings_node)
+		_settings_node.closed.connect(func() -> void:
+			if _settings_from_pause and has_node("Pause"):
+				get_node("Pause").reopen())
+	return _settings_node
 
 
 ## Volta pra casa (menu principal). Larga qualquer corrida.
@@ -421,7 +447,17 @@ func go_home() -> void:
 	casa.open()
 
 
+func _engine_start() -> void:
+	var p := AudioStreamPlayer.new()
+	p.stream = preload("res://assets/sfx/partida.ogg")
+	p.bus = "Efeitos"
+	add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)
+
+
 func _go_role() -> void:
+	_engine_start()
 	casa.close()
 	car.reset_to(_spawn_pos, _spawn_rot)
 	camera.snap_to_target()
@@ -429,19 +465,20 @@ func _go_role() -> void:
 	hud.show_hud()
 
 
-func _go_race(_race_id: String) -> void:
+func _go_race(_race_id: String, opts: Dictionary = {}) -> void:
+	_engine_start()
 	casa.close()
 	hud.show_hud()
 	hud.hide_help()
 	car.controls_enabled = true
-	race.start_race()
+	race.start_race(opts)
 	camera.snap_to_target()
 
 
 func _refresh_player() -> void:
 	Game.apply_to_car(car)
-	apply_paint()
 	car.get_meta("visual").set_look(Game.player_overlays(), Game.player_lower(), Game.livery_texture())
+	apply_paint()
 
 
 func open_garage() -> void:

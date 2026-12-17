@@ -33,6 +33,10 @@ var _finish_order: Array = []
 var _player_finish_t := -1.0
 var _marker_label: Node2D
 var _t := 0.0
+## Racha (pink slip): indice do rival em RIVALS, ou -1 numa corrida normal.
+var pink_rival := -1
+var _base_laps := 0
+var _last_opts := {}
 
 
 func setup(w: Node) -> void:
@@ -99,7 +103,13 @@ func build_path(shortcut_ids: Array) -> PackedVector2Array:
 
 
 # ------------------------------------------------------------------ largada
-func start_race() -> void:
+## opts: {"pink": indice do rival} para um racha 1x1 valendo o carro.
+func start_race(opts: Dictionary = {}) -> void:
+	_last_opts = opts
+	if _base_laps == 0:
+		_base_laps = int(track["laps"])
+	pink_rival = int(opts.get("pink", -1))
+	track["laps"] = 2 if pink_rival >= 0 else _base_laps
 	_clear_rivals()
 	world.skids.clear_marks()
 	racers.clear()
@@ -107,7 +117,10 @@ func start_race() -> void:
 	_player_finish_t = -1.0
 	race_time = 0.0
 	var grid: Array = track["grid"]
+	var slot := 0
 	for k in RIVALS.size():
+		if pink_rival >= 0 and k != pink_rival:
+			continue
 		var r: Dictionary = RIVALS[k]
 		var d: CpuDriver = CpuDriverScript.new()
 		d.name = r["name"]
@@ -118,13 +131,14 @@ func start_race() -> void:
 		d.line_offset = r["offset"]
 		d.path = build_path(r["shortcuts"])
 		var c: Car = world.spawn_car(load(r["car"]), d)
-		var g: Array = grid[k]
+		var g: Array = grid[slot]
+		slot += 1
 		c.reset_to(Vector2(g[0], g[1]), g[2])
 		c.controls_enabled = false
 		d.reset_progress(c.global_position)
 		racers.append({"car": c, "name": r["name"], "color": r["color"], "next_cp": 1, "lap": 0,
 			"finished": false, "finish_time": 0.0, "is_player": false, "driver": d})
-	var pg: Array = grid[RIVALS.size()]
+	var pg: Array = grid[slot]
 	var player: Car = world.car
 	player.reset_to(Vector2(pg[0], pg[1]), pg[2])
 	player.controls_enabled = false
@@ -256,10 +270,24 @@ func _show_results() -> void:
 	var st := standings()
 	var prizes: Array = track["prizes"]
 	var pos := st.find(player_racer())
-	var prize: int = prizes[pos] if pos < prizes.size() else 0
+	var prize: int = prizes[pos] if pos < prizes.size() and pink_rival < 0 else 0
 	Game.money += prize
+	var note := ""
+	if pink_rival >= 0:
+		var model: String = String(load(RIVALS[pink_rival]["car"]).art_id)
+		var bet := Game.PLAYER_BASE.display_name
+		if pos == 0:
+			Game.add_car(model, {"motor": 0.85, "cambio": 0.9, "suspensao": 0.85, "pneus": 0.7, "freios": 0.8, "lataria": 0.8})
+			Game.pink_won.append(model)
+			note = "GANHOU O CARRO: %s!" % load(RIVALS[pink_rival]["car"]).display_name
+		else:
+			Game.remove_car(Game.current)
+			note = "PERDEU O CARRO: %s" % bet
+	Game.refresh_junk()
 	Game.save_game()
-	hud.show_results(st, prize)
+	hud.show_results(st, prize, note)
+	if pink_rival >= 0:
+		world._refresh_player()  # depois do texto: o resultado mostra o carro que correu
 
 
 func finish_and_return(restart: bool) -> void:
@@ -268,8 +296,8 @@ func finish_and_return(restart: bool) -> void:
 	state = State.IDLE
 	world.car.controls_enabled = true
 	hud.on_race_end()
-	if restart:
-		start_race()
+	if restart and pink_rival < 0:
+		start_race(_last_opts)
 	else:
 		world.go_home()
 

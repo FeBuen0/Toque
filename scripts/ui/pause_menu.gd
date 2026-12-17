@@ -3,6 +3,7 @@ extends CanvasLayer
 
 signal reset_requested
 signal abort_requested
+signal settings_requested
 
 var root: Control
 var _first: Button
@@ -40,7 +41,9 @@ func _ready() -> void:
 	_button(box, "VOLTAR PRA CASA", func() -> void:
 		abort_requested.emit()
 		_close())
-	_button(box, "TELA CHEIA", Game.toggle_fullscreen)
+	_button(box, "SOM E TELA", func() -> void:
+		root.visible = false
+		settings_requested.emit())
 	_button(box, "SAIR DO JOGO", func() -> void:
 		Game.save_game()
 		get_tree().quit())
@@ -80,7 +83,15 @@ func _close() -> void:
 	get_tree().paused = false
 
 
+## Volta a mostrar a pausa (depois das configuracoes).
+func reopen() -> void:
+	root.visible = true
+	_first.grab_focus()
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if Game.modal_open:
+		return
 	if event.is_action_pressed("pausar"):
 		if root.visible:
 			_close()

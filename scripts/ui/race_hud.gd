@@ -129,7 +129,7 @@ func results_visible() -> bool:
 	return _results_open
 
 
-func show_results(st: Array, prize: int) -> void:
+func show_results(st: Array, prize: int, note := "") -> void:
 	_results_open = true
 	results.visible = true
 	_msg_t = 0.0
@@ -139,8 +139,12 @@ func show_results(st: Array, prize: int) -> void:
 		var t := _fmt(r["finish_time"]) if r["finished"] else "--:--.--"
 		var mark := "> " if r["is_player"] else "  "
 		txt += "%s%d. %s - %s   %s\n" % [mark, i + 1, r["name"], r["car"].stats.display_name, t]
-	txt += "\nPREMIO: R$ %d     SALDO: R$ %d\n\n" % [prize, Game.money]
-	txt += "ENTER correr de novo    ESPACO voltar pra casa"
+	if note != "":
+		txt += "\n%s\n\n" % note
+		txt += "ESPACO voltar pra casa"
+	else:
+		txt += "\nPREMIO: R$ %d     SALDO: R$ %d\n\n" % [prize, Game.money]
+		txt += "ENTER correr de novo    ESPACO voltar pra casa"
 	results_label.text = txt
 
 

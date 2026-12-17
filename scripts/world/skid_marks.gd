@@ -15,7 +15,11 @@ func _physics_process(_dt: float) -> void:
 	for car in cars:
 		if is_instance_valid(car):
 			_mark(car)
-	cars = cars.filter(func(c: Car) -> bool: return is_instance_valid(c))
+	# tira os carros que ja sairam (rival do racha): sem lambda tipada,
+	# que quebra quando o objeto ja foi liberado
+	for i in range(cars.size() - 1, -1, -1):
+		if not is_instance_valid(cars[i]):
+			cars.remove_at(i)
 	if _points.size() > MAX_SEGMENTS * 2:
 		_points = _points.slice(_points.size() - MAX_SEGMENTS * 2)
 		_colors = _colors.slice(_colors.size() - MAX_SEGMENTS)

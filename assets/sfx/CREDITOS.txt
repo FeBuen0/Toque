@@ -1,0 +1,13 @@
+Sons usados no Toque (todos de opengameart.org)
+
+motor_baixo.ogg  - "racing car engine sound loops" (loop_0) por domasx2, CC0
+                   https://opengameart.org/content/racing-car-engine-sound-loops
+motor_alto.ogg, buzina.ogg, partida.ogg, capo_abre.ogg, capo_fecha.ogg
+                 - "Car Sound Effects Pack (Low Quality)", CC0
+                   https://opengameart.org/content/car-sound-effects-pack-low-quality
+pneu.ogg         - "Car tire squeal skid loop" por audible-edge (Tom Haigh), enviado por qubodup, CC-BY 3.0
+                   https://opengameart.org/content/car-tire-squeal-skid-loop
+batida.ogg       - "Crash Collision" por qubodup, CC0
+                   https://opengameart.org/content/crash-collision
+batida_forte.ogg, clique.ogg - "Metal Impact Sounds" por Brian MacIntosh, CC0
+                   https://opengameart.org/content/metal-impact-sounds

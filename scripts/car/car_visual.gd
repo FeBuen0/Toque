@@ -47,7 +47,7 @@ func _ready() -> void:
 	detail = load("res://assets/car/%s_detail.png" % id)
 	layers = car.stats.layers
 	body_color = car.stats.body_color
-	if car.stats.art_id == "brasinha" and car.driver == null:
+	if car.driver == null:
 		set_look(Game.player_overlays(), Game.player_lower(), Game.livery_texture())
 	var add_mat := CanvasItemMaterial.new()
 	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -85,7 +85,13 @@ func _ready() -> void:
 
 
 func set_look(overlays: Array, low: float, liv: Texture2D) -> void:
-	ov_tex = load_overlays(car.stats.art_id, overlays)
+	# o carro do jogador pode trocar de modelo (garagem): recarrega a arte
+	var id := car.stats.art_id
+	paint = load("res://assets/car/%s_paint.png" % id)
+	detail = load("res://assets/car/%s_detail.png" % id)
+	layers = car.stats.layers
+	body_color = car.stats.body_color
+	ov_tex = load_overlays(id, overlays)
 	lower = low
 	livery = liv
 

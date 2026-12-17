@@ -88,6 +88,12 @@ func _physics_process(dt: float) -> void:
 				world.casa.mode = 2
 			if _once("pc_shot", e > 1.4):
 				_shot("02c_computador")
+			if _once("cfg", e > 1.45):
+				world.casa.go_config.emit()
+			if _once("cfg_shot", e > 1.5):
+				_shot("02d_configuracoes")
+			if _once("cfg_close", e > 1.55):
+				world._settings()._close()
 			if _once("casa_mural", e > 1.6):
 				world.casa.mode = 3
 			if _once("mural_shot", e > 1.8):
@@ -284,5 +290,60 @@ func _physics_process(dt: float) -> void:
 		5:
 			if _once("res", e > 0.3):
 				_shot("16_resultado")
+			if e > 0.8:
+				# Etapa 5: ferro-velho, garagem com 2 carros, racha
+				world.race.finish_and_return(false)
+				Game.money = 20000
+				var cs = world.casa
+				cs.mode = 5  # FERRO
+				cs.sub_cursor = 0
+				_step = 6
+				_e0 = _t
+		6:
+			var cs = world.casa
+			if _once("ferro", e > 0.4):
+				_shot("17_ferro_velho")
+			if _once("compra", e > 0.6):
+				cs._accept()
+				print("ferro: carros %d dinheiro %d" % [Game.cars.size(), Game.money])
+			if _once("gar2", e > 0.8):
+				cs.mode = 1
+				cs.cursor = 4  # seta proximo carro
+				cs._accept()
+			if _once("gar2_shot", e > 1.1):
+				_shot("18_garagem_carro2")
+			if _once("of2", e > 1.3):
+				cs.go_oficina.emit()
+			if _once("of2_shot", e > 1.7):
+				_shot("19_oficina_carro2")
+			if _once("of2_close", e > 1.9):
+				world.garage_menu._close()
+			if _once("pink_mode", e > 2.1):
+				cs.mode = 6
+				cs.sub_cursor = 1
+			if _once("pink_shot", e > 2.4):
+				_shot("20_racha")
+			if _once("pink_go", e > 2.6):
+				cs._accept()
+				var d: CpuDriver = CpuDriverScript.new()
+				d.path = world.race.build_path([0, 1, 2])
+				d.corner_courage = 1.2
+				d.reset_progress(car.global_position)
+				car.driver = d
+				_step = 7
+				_e0 = _t
+		7:
+			if _once("pink_largada", e > 2.0):
+				_shot("21_racha_largada")
+			if world.race.hud.results_visible():
+				print("RACHA: carros %d pink_won %s atual %s" % [Game.cars.size(), str(Game.pink_won), Game.PLAYER_BASE.display_name])
+				_step = 8
+				_e0 = _t
+			if e > 200.0:
+				print("TIMEOUT racha")
+				get_tree().quit()
+		8:
+			if _once("pink_res", e > 0.3):
+				_shot("22_racha_resultado")
 			if e > 0.8:
 				get_tree().quit()

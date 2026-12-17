@@ -468,8 +468,7 @@ CARS = {
 RIM_COLORS = {"prata": hx("c9ccd8"), "preta": hx("2f2c3a"), "dourada": hx("ffd166"),
               "branca": hx("f4f4f8"), "vermelha": hx("e63946"), "azul": hx("3a86ff")}
 RIM_STYLES = ["raios", "estrela", "solida", "colmeia"]
-OVERLAYS = {
-    "brasinha": dict(
+_OV = (
         [("velho", {"odd_door": PRIMER, "rust": True}),
          ("scoop", {"scoop": True}),
          ("spoiler", {"spoiler": True}),
@@ -481,15 +480,14 @@ OVERLAYS = {
          ("exhaust_big", {"exhaust_big": True}),
          ("calipers", {"calipers": hx("e63946")})]
         + [("rim_%s_%s" % (st, cn), {"rim": cc, "rim_style": st})
-           for st in RIM_STYLES for cn, cc in RIM_COLORS.items()]),
-}
+           for st in RIM_STYLES for cn, cc in RIM_COLORS.items()])
+# Etapa 5: qualquer carro pode ser do jogador (ferro-velho, racha)
+OVERLAYS = {cid: dict(_OV) for cid in CARS}
 
 
 # Carro da oficina com capo aberto: base propria + pecas do cofre por cima.
-OPEN = {
-    "brasinha": {"filtro": {"bay_filtro": True}, "coletor": {"bay_coletor": True},
-                 "turbo": {"bay_turbo": True}, "radiador": {"bay_radiador": True}},
-}
+OPEN = {cid: {"filtro": {"bay_filtro": True}, "coletor": {"bay_coletor": True},
+              "turbo": {"bay_turbo": True}, "radiador": {"bay_radiador": True}} for cid in CARS}
 
 
 def diff_grid(base, mod):

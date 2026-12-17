@@ -5,7 +5,15 @@ Achar carros destruídos, consertar, tunar e correr. Começando pelo Brasil.
 
 Feito em **Godot 4.8** (renderizador Compatibility: roda em PC fraco e, mais tarde, no celular).
 
-## Etapa 4: ajustes depois do teste do Fê (esta versão)
+## Etapa 5: ferro-velho, racha e som de verdade (esta versão)
+
+- **Vários carros**: a garagem guarda até 4 carros. Na garagem, as setas do lado do carro trocam o carro que você usa. Cada carro tem suas peças, estado, pintura e desenho.
+- **Ferro-velho** (no computador): carros detonados e baratos. Cada um mostra o estado de cada parte. As ofertas mudam depois de cada corrida. Consertar custa dinheiro (só o Brasinha é de graça).
+- **Racha** (no mural de corridas): 1 contra 1, 2 voltas, valendo o carro. Ganhou, o carro do rival é seu. Perdeu, o seu vai embora. Precisa ter pelo menos 2 carros (e vaga na garagem).
+- **Som novo**: gravações de verdade com licença livre (lista em assets/sfx/CREDITOS.txt). Escape e admissão mudam o volume e o brilho do ronco. Capô abre e fecha na oficina, motor dá partida ao sair.
+- **Configurações** (ícone de engrenagem no computador ou "SOM E TELA" na pausa): volume geral, motor, efeitos, mudo e tela cheia.
+
+## Etapa 4: ajustes depois do teste do Fê
 
 - **Casa nova**: a sala é o menu. O **computador** tem as corridas e a viagem, a **porta azul** leva pra garagem (oficina, visual e o carro) e a **porta de madeira** sai dirigindo pra rua.
 - **Oficina com texto curto**: nome de cada parte e de cada peça, e uma linha explicando o que é e o que muda. O carro fica de **capô aberto** mostrando o motor, e um círculo pisca onde a peça vai. Filtro, coletor, turbo e radiador aparecem dentro do cofre.

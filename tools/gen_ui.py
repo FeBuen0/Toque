@@ -766,6 +766,47 @@ def sala():
     door("sala_porta_rua.png", hx("a0643a"), hx("4a3226"), rua)
 
 
+def etapa5_icons():
+    """Icones da Etapa 5: ferro-velho e racha (pink slip)."""
+    # ferro-velho: pilha de pneus + carro amassado e ferrugem
+    im, d = canvas(96, 96)
+    d.polygon([(8, 70), (20, 46), (60, 40), (86, 56), (88, 74), (10, 80)], fill=hx("a0522d"))
+    d.polygon([(26, 48), (40, 34), (62, 36), (66, 46)], fill=hx("8a4426"))
+    d.rectangle([34, 38, 58, 45], fill=hx("27406e"))
+    for k in range(18):
+        d.point((rng.randint(14, 84), rng.randint(46, 76)), fill=hx("6b3a20"))
+    for (x, y) in [(14, 72), (62, 72)]:
+        d.ellipse([x, y, x + 20, y + 20], fill=hx("1c1a24"))
+        d.ellipse([x + 6, y + 6, x + 14, y + 14], fill=hx("55505f"))
+    for k in range(3):
+        d.ellipse([66, 8 + k * 12, 92, 22 + k * 12], fill=hx("231c33"))
+        d.ellipse([74, 12 + k * 12, 84, 18 + k * 12], fill=hx("3d3546"))
+    save(outline(im), "hub_ferro.png")
+    # racha: documento rosa com carro + duas bandeiras
+    im, d = canvas(96, 96)
+    d.polygon([(20, 10), (76, 6), (84, 84), (26, 90)], fill=hx("ff8fab"))
+    d.polygon([(24, 14), (72, 11), (79, 80), (30, 85)], fill=hx("ffc2d1"))
+    for k in range(4):
+        d.line([34, 58 + k * 6, 72, 55 + k * 6], fill=hx("d6457a"), width=2)
+    d.rounded_rectangle([34, 30, 70, 44], 4, fill=hx("e63946"))
+    d.rounded_rectangle([42, 22, 62, 32], 3, fill=hx("e63946"))
+    d.ellipse([36, 40, 46, 50], fill=hx("1c1a24"))
+    d.ellipse([58, 40, 68, 50], fill=hx("1c1a24"))
+    d.text((60, 70), "$", fill=hx("2a1b45"))
+    save(outline(im), "hub_racha.png")
+    # configuracoes: engrenagem + alto-falante
+    im, d = canvas(96, 96)
+    cx, cy = 44, 48
+    for k in range(8):
+        a = k * math.pi / 4
+        x, y = cx + math.cos(a) * 30, cy + math.sin(a) * 30
+        d.rectangle([x - 7, y - 7, x + 7, y + 7], fill=hx("9a9aa8"))
+    d.ellipse([cx - 28, cy - 28, cx + 28, cy + 28], fill=hx("c9ccd8"))
+    d.ellipse([cx - 12, cy - 12, cx + 12, cy + 12], fill=hx("3d3546"))
+    d.polygon([(66, 60), (76, 60), (88, 50), (88, 90), (76, 80), (66, 80)], fill=hx("ffd166"))
+    save(outline(im), "hub_config.png")
+
+
 def flags():
     def fl(name, fn):
         im, d = canvas(64, 40)
@@ -938,6 +979,7 @@ def main():
     tab_icons()
     print("ui: %d pecas, casa, icones e bandeiras" % len(PART_ART))
     sala()
+    etapa5_icons()
 
 
 if __name__ == "__main__":

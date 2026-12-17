@@ -101,14 +101,14 @@ func _ready() -> void:
 	for n in ["moeda", "ok", "cadeado"]:
 		_tex["stat_" + n] = load("res://assets/ui/stat_%s.png" % n)
 	_tex["bg"] = load("res://assets/ui/casa_bg.png")
-	_paint = load("res://assets/car/brasinha_paint.png")
-	_detail = load("res://assets/car/brasinha_detail.png")
 
 
 func open(c: Car) -> void:
 	car = c
 	root.visible = true
 	row = 0
+	_paint = load("res://assets/car/%s_paint.png" % Game.PLAYER_BASE.art_id)
+	_detail = load("res://assets/car/%s_detail.png" % Game.PLAYER_BASE.art_id)
 	Game.livery_texture()
 	_build_draw_textures()
 
@@ -527,7 +527,7 @@ func _draw_menu() -> void:
 		return
 	# carro grande a esquerda
 	c.draw_rect(Rect2(8, 50, 280, 214), C_PANEL)
-	var ovs := CarVisualScript.load_overlays("brasinha", pv["overlays"])
+	var ovs := CarVisualScript.load_overlays(Game.PLAYER_BASE.art_id, pv["overlays"])
 	CarVisualScript.draw_stack(c, _paint, _detail, ovs, Game.livery_texture(), Game.PLAYER_BASE.layers,
 		_ang, Vector2(148, 186), 2.6, pv["color"], 0.6, Game.player_lower(), 0.0, 6)
 	if _flash > 0.0:
@@ -650,7 +650,7 @@ func _draw_desenho(pv: Dictionary) -> void:
 			c.draw_rect(Rect2(hp - Vector2(1, 1), Vector2(DRAW_SCALE + 2, DRAW_SCALE + 2)), Color.WHITE, false, 1.0)
 	# carro vivo (gira) mostrando o desenho
 	c.draw_rect(Rect2(216, 50, 180, 214), C_PANEL)
-	var ovs := CarVisualScript.load_overlays("brasinha", pv["overlays"])
+	var ovs := CarVisualScript.load_overlays(Game.PLAYER_BASE.art_id, pv["overlays"])
 	CarVisualScript.draw_stack(c, _paint, _detail, ovs, Game.livery_texture(), Game.PLAYER_BASE.layers,
 		_ang, Vector2(306, 170), 2.0, pv["color"], 0.6, Game.player_lower(), 0.0, 4)
 	# ferramentas

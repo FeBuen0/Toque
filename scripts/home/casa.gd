@@ -10,10 +10,13 @@ signal go_oficina
 signal go_visual
 signal go_race(race_id: String)
 signal go_role
+signal go_pink(rival: int)
+signal car_changed
+signal go_config
 
 const CarVisualScript := preload("res://scripts/car/car_visual.gd")
 
-enum Mode { SALA, GARAGEM, PC, MURAL, VIAGEM }
+enum Mode { SALA, GARAGEM, PC, MURAL, VIAGEM, FERRO, PINK }
 
 ## Sala: imagens grandes (rect = onde ficam, em pixels da UI).
 const SALA_ITEMS := [
@@ -27,13 +30,28 @@ const GARAGEM_ITEMS := [
 	{"id": "visual", "pos": Vector2(416, 196), "tex": "hub_visual", "label": "VISUAL"},
 ]
 const PC_ITEMS := [
-	{"id": "mural", "pos": Vector2(170, 140), "tex": "hub_mural", "label": "CORRIDAS"},
-	{"id": "viagem", "pos": Vector2(310, 140), "tex": "hub_viagem", "label": "VIAGEM"},
+	{"id": "mural", "pos": Vector2(60, 140), "tex": "hub_mural", "label": "CORRIDAS"},
+	{"id": "ferro", "pos": Vector2(150, 140), "tex": "hub_ferro", "label": "FERRO-VELHO"},
+	{"id": "viagem", "pos": Vector2(330, 140), "tex": "hub_viagem", "label": "VIAGEM"},
+	{"id": "config", "pos": Vector2(420, 140), "tex": "hub_config", "label": "SOM E TELA"},
+]
+## Setas para trocar de carro na garagem (aparecem com 2+ carros).
+const CAR_ARROWS := [
+	{"id": "car_prev", "pos": Vector2(168, 200), "tex": "", "label": "TROCAR"},
+	{"id": "car_next", "pos": Vector2(312, 200), "tex": "", "label": "TROCAR"},
+]
+## Racha (pink slip): o rival aposta o carro dele, voce aposta o seu.
+## "rival" = indice em Race.RIVALS.
+const PINK_RIVALS := [
+	{"rival": 0, "name": "ZÉ TURBINA", "model": "rival_azul"},
+	{"rival": 1, "name": "LIA ATALHO", "model": "rival_amarelo"},
+	{"rival": 2, "name": "KIKO DRIFT", "model": "rival_roxo"},
 ]
 
 ## Corridas no mural. "lock" = ainda nao existe (proximas etapas).
 const RACES := [
 	{"id": "vila", "name": "VILA TOQUE", "kind": "rua", "laps": 3, "prize": 1500},
+	{"id": "racha", "name": "RACHA", "kind": "pink", "laps": 2, "prize": 0},
 	{"id": "role", "name": "TREINO LIVRE", "kind": "livre", "laps": 0, "prize": 0},
 	{"id": "arrancada", "name": "ARRANCADA", "kind": "arrancada", "lock": true},
 	{"id": "drift", "name": "DRIFT", "kind": "drift", "lock": true},
@@ -66,6 +84,9 @@ var _paint: Texture2D
 var _detail: Texture2D
 var _ovs: Array = []
 var _hover := -1
+var _model_tex := {}  ## modelo -> [paint, detail, overlays velho]
+var _msg := ""
+var _msg_t := 0.0
 
 
 func _ready() -> void:
@@ -83,20 +104,33 @@ func _ready() -> void:
 	canvas.gui_input.connect(_on_mouse)
 	root.add_child(canvas)
 	for n in ["casa_bg", "sala_bg", "sala_pc", "sala_porta_garagem", "sala_porta_rua", "hub_mural", "hub_oficina", "hub_role", "hub_visual", "hub_viagem",
-			"stat_moeda", "stat_cadeado", "stat_ok", "stat_aviso"]:
+			"stat_moeda", "stat_cadeado", "stat_ok", "stat_aviso", "hub_ferro", "hub_racha", "hub_config"]:
 		_tex[n] = load("res://assets/ui/%s.png" % n)
 	for c in COUNTRIES:
 		_tex["flag_" + c["id"]] = load("res://assets/ui/flag_%s.png" % c["id"])
-	_paint = load("res://assets/car/brasinha_paint.png")
-	_detail = load("res://assets/car/brasinha_detail.png")
+	for k in Parts.CONDITION_PARTS:
+		_tex["cond_" + k] = load("res://assets/ui/cond_%s.png" % k)
+	for m in Game.MODELS:
+		var st: CarStats = load(Game.MODELS[m]["res"])
+		_model_tex[m] = [load("res://assets/car/%s_paint.png" % st.art_id),
+			load("res://assets/car/%s_detail.png" % st.art_id),
+			CarVisualScript.load_overlays(st.art_id, ["velho"]), st]
 
 
 func open(where := "sala") -> void:
 	mode = Mode.GARAGEM if where == "garagem" else Mode.SALA
 	cursor = 0
 	root.visible = true
-	_ovs = CarVisualScript.load_overlays("brasinha", Game.player_overlays())
+	refresh_car()
 	Game.save_game()
+
+
+## Recarrega a arte do carro atual (troca de carro na garagem).
+func refresh_car() -> void:
+	var aid := Game.PLAYER_BASE.art_id
+	_paint = load("res://assets/car/%s_paint.png" % aid)
+	_detail = load("res://assets/car/%s_detail.png" % aid)
+	_ovs = CarVisualScript.load_overlays(aid, Game.player_overlays())
 
 
 func is_open() -> bool:
@@ -109,7 +143,7 @@ func close() -> void:
 
 # ------------------------------------------------------------------ entrada
 func _input(event: InputEvent) -> void:
-	if not root.visible:
+	if not root.visible or Game.modal_open:
 		return
 	var h := true
 	if event.is_action_pressed("ui_left") or event.is_action_pressed("esquerda"):
@@ -138,6 +172,8 @@ func _is_room() -> bool:
 func _items() -> Array:
 	match mode:
 		Mode.GARAGEM:
+			if Game.cars.size() > 1:
+				return GARAGEM_ITEMS + CAR_ARROWS
 			return GARAGEM_ITEMS
 		Mode.PC:
 			return PC_ITEMS
@@ -146,9 +182,12 @@ func _items() -> Array:
 
 func _back() -> void:
 	match mode:
-		Mode.MURAL, Mode.VIAGEM:
-			cursor = 0 if mode == Mode.MURAL else 1
+		Mode.MURAL, Mode.VIAGEM, Mode.FERRO:
+			cursor = {Mode.MURAL: 0, Mode.FERRO: 1, Mode.VIAGEM: 2}[mode]
 			mode = Mode.PC
+		Mode.PINK:
+			mode = Mode.MURAL
+			sub_cursor = 1
 		Mode.PC:
 			mode = Mode.SALA
 			cursor = 0
@@ -158,7 +197,7 @@ func _back() -> void:
 
 
 func _cols() -> int:
-	return 5 if mode == Mode.VIAGEM else 5
+	return 3 if mode in [Mode.FERRO, Mode.PINK] else 5
 
 
 func _count() -> int:
@@ -167,6 +206,10 @@ func _count() -> int:
 			return RACES.size()
 		Mode.VIAGEM:
 			return COUNTRIES.size()
+		Mode.FERRO:
+			return Game.junk.size()
+		Mode.PINK:
+			return PINK_RIVALS.size()
 	return _items().size()
 
 
@@ -190,6 +233,17 @@ func _accept() -> void:
 					cursor = 0
 				"rua":
 					go_role.emit()
+				"ferro":
+					mode = Mode.FERRO
+					sub_cursor = 0
+				"config":
+					go_config.emit()
+				"car_prev", "car_next":
+					var n := Game.cars.size()
+					var d := -1 if _items()[cursor]["id"] == "car_prev" else 1
+					Game.select_car((Game.current + d + n) % n)
+					refresh_car()
+					car_changed.emit()
 				"oficina":
 					go_oficina.emit()
 				"visual":
@@ -208,12 +262,52 @@ func _accept() -> void:
 				_shake = 0.3
 			elif r["id"] == "role":
 				go_role.emit()
+			elif r["kind"] == "pink":
+				mode = Mode.PINK
+				sub_cursor = 0
 			else:
 				go_race.emit(r["id"])
 		Mode.VIAGEM:
 			var c: Dictionary = COUNTRIES[sub_cursor]
 			if c["id"] != Game.country:
 				_shake = 0.3  # outros paises: proximas etapas
+		Mode.FERRO:
+			_buy_junk(sub_cursor)
+		Mode.PINK:
+			var pr: Dictionary = PINK_RIVALS[sub_cursor]
+			if Game.cars.size() < 2:
+				_say("PRECISA DE 2 CARROS PRA APOSTAR UM")
+			elif Game.cars.size() >= Game.MAX_CARS:
+				_say("GARAGEM CHEIA: NÃO CABE O CARRO DELE")
+			elif pr["model"] in Game.pink_won:
+				_say("VOCÊ JÁ GANHOU ESSE CARRO")
+			else:
+				go_pink.emit(int(pr["rival"]))
+
+
+func _say(t: String) -> void:
+	_msg = t
+	_msg_t = 2.2
+	_shake = 0.3
+
+
+func _buy_junk(i: int) -> void:
+	if i < 0 or i >= Game.junk.size():
+		return
+	var o: Dictionary = Game.junk[i]
+	if Game.cars.size() >= Game.MAX_CARS:
+		_say("GARAGEM CHEIA (%d CARROS)" % Game.MAX_CARS)
+		return
+	if Game.money < int(o["price"]):
+		_say("DINHEIRO NÃO DÁ")
+		return
+	Game.money -= int(o["price"])
+	Game.add_car(o["model"], o["condition"], true)
+	Game.junk.remove_at(i)
+	sub_cursor = clampi(sub_cursor, 0, maxi(0, Game.junk.size() - 1))
+	_say("COMPROU! TÁ NA GARAGEM")
+	_shake = 0.0
+	Game.save_game()
 
 
 func _item_rect(i: int) -> Rect2:
@@ -228,12 +322,16 @@ func _item_rect(i: int) -> Rect2:
 
 
 func _card_rect(i: int) -> Rect2:
+	if mode in [Mode.FERRO, Mode.PINK]:
+		return Rect2(26 + i * 146, 46, 136, 200)
 	if mode == Mode.MURAL:
 		return Rect2(28 + (i % 5) * 86, 70 + (i / 5) * 120, 78, 146)
 	return Rect2(24 + (i % 5) * 88, 54 + (i / 5) * 92, 80, 84)
 
 
 func _on_mouse(event: InputEvent) -> void:
+	if Game.modal_open:
+		return
 	if event is InputEventMouseMotion or event is InputEventMouseButton:
 		var p: Vector2 = event.position
 		var hit := -1
@@ -260,6 +358,7 @@ func _process(dt: float) -> void:
 	if not root.visible:
 		return
 	_t += dt
+	_msg_t -= dt
 	_shake = maxf(0.0, _shake - dt)
 	canvas.queue_redraw()
 
@@ -283,11 +382,18 @@ func _draw_all() -> void:
 					_draw_mural()
 				Mode.VIAGEM:
 					_draw_viagem()
+				Mode.FERRO:
+					_draw_ferro()
+				Mode.PINK:
+					_draw_pink()
 	# dinheiro e pais
 	UiDraw.money(c, Vector2(472, 6), Game.money, _tex["stat_moeda"])
 	c.draw_texture_rect(_tex["flag_" + Game.country], Rect2(8, 6, 32, 20), false)
 	if mode != Mode.SALA:
 		UiDraw.back_arrow(c, Vector2(52, 16))
+	if _msg_t > 0.0:
+		c.draw_rect(Rect2(100, 238, 280, 20), Color(0.1, 0.06, 0.2, 0.92))
+		UiDraw.label(c, Vector2(240, 252), _msg, Color("ffd166"), 8, true)
 
 
 func _draw_main() -> void:
@@ -301,8 +407,13 @@ func _draw_main() -> void:
 	for k in Game.condition:
 		worst = minf(worst, Game.condition[k])
 	if worst < 0.35 and fmod(_t, 1.0) < 0.7:
-		c.draw_texture_rect(_tex["stat_aviso"], Rect2(232, 116, 16, 16), false)
-	_draw_icons(GARAGEM_ITEMS)
+		c.draw_texture_rect(_tex["stat_aviso"], Rect2(232, 92, 16, 16), false)
+	UiDraw.label(c, Vector2(240, 112), Game.PLAYER_BASE.display_name.to_upper(), Color("fff3e0"), 8, true)
+	if Game.cars.size() > 1:
+		for k in Game.cars.size():
+			var dp := Vector2(240 - (Game.cars.size() - 1) * 6 + k * 12, 230)
+			c.draw_circle(dp, 3.0 if k == Game.current else 2.0, Color("ffd166") if k == Game.current else Color(1, 1, 1, 0.4))
+	_draw_icons(_items())
 
 
 func _draw_icons(items: Array) -> void:
@@ -318,6 +429,16 @@ func _draw_icons(items: Array) -> void:
 		if sel:
 			sz *= 1.12
 			UiDraw.glow(c, p, sz * 0.62, Color("ffd166"))
+		if it["tex"] == "":
+			# seta de trocar carro
+			var dir := -1.0 if it["id"] == "car_prev" else 1.0
+			var tip := p + Vector2(dir * 10.0 + (sin(_t * 6.0) * 2.0 * dir if sel else 0.0), 0)
+			var tri := PackedVector2Array([tip, tip + Vector2(-dir * 14.0, -11), tip + Vector2(-dir * 14.0, 11)])
+			c.draw_colored_polygon(tri, Color("ffd166") if sel else Color("fff3e0"))
+			c.draw_polyline(tri + PackedVector2Array([tri[0]]), Color("1a0f2e"), 2.0)
+			if sel:
+				UiDraw.label(c, p + Vector2(0, 24), it["label"], Color("fff3e0"), 8, true)
+			continue
 		var tex: Texture2D = _tex[it["tex"]]
 		c.draw_texture_rect(tex, Rect2(p - Vector2(sz, sz) / 2.0 + Vector2(0, bob), Vector2(sz, sz)), false)
 		if sel:
@@ -411,6 +532,8 @@ func _draw_race_picture(pic: Rect2, r: Dictionary) -> void:
 			c.draw_arc(pic.get_center() + Vector2(0, 6), 16.0, PI, TAU, 12, Color("150f20"), 2.0)
 			c.draw_colored_polygon(PackedVector2Array([pic.position + Vector2(48, 20), pic.position + Vector2(52, 12),
 				pic.position + Vector2(56, 20)]), Color("ff8c42"))
+		"pink":
+			c.draw_texture_rect(_tex["hub_racha"], Rect2(pic.get_center() - Vector2(30, 30), Vector2(60, 60)), false)
 		"arrancada":
 			for k in 2:
 				c.draw_rect(Rect2(pic.position + Vector2(4, 16 + k * 24), Vector2(pic.size.x - 8, 14)), Color("3d3552"))
@@ -450,3 +573,72 @@ func _draw_viagem() -> void:
 		else:
 			c.draw_texture_rect(_tex["stat_cadeado"], Rect2(rect.position + Vector2(6, rect.size.y - 20), Vector2(14, 14)), false)
 			UiDraw.label(c, rect.position + Vector2(50, rect.size.y - 9), "%d" % ct["price"], Color("ffd166"), 8)
+
+
+## Carro pequeno girando dentro de um cartao.
+func _draw_model(m: String, center: Vector2, art: float, rusty: bool, col := Color(0, 0, 0, 0)) -> void:
+	var mt: Array = _model_tex[m]
+	var st: CarStats = mt[3]
+	var color := st.body_color if col.a <= 0.0 else col
+	if rusty:
+		color = color.darkened(0.25).lerp(Color("8a6a5a"), 0.25)
+	CarVisualScript.draw_stack(canvas, mt[0], mt[1], mt[2] if rusty else [], null, st.layers,
+		_t * 0.6, center, art, color, 0.6, 0.0, 0.0, int(ceil(art * 2.0)))
+
+
+func _draw_ferro() -> void:
+	var c := canvas
+	UiDraw.label(c, Vector2(240, 22), "FERRO-VELHO DO TONHÃO", Color("ffd166"), 8, true)
+	if Game.junk.is_empty():
+		UiDraw.label(c, Vector2(240, 140), "NADA NOVO. VOLTA DEPOIS DE UMA CORRIDA.", Color("fff3e0"), 8, true)
+		return
+	for i in Game.junk.size():
+		var o: Dictionary = Game.junk[i]
+		var r := _card_rect(i)
+		var sel := i == sub_cursor
+		if sel and _shake > 0.0:
+			r.position.x += sin(_t * 80.0) * 3.0
+		c.draw_rect(r, Color("3a2a5e") if sel else Color("2a1b45"))
+		c.draw_rect(r, Color("ffd166") if sel else Color("6b5a8e"), false, 2.0 if sel else 1.0)
+		_draw_model(o["model"], r.position + Vector2(r.size.x / 2.0, 70), 1.5, true)
+		var st: CarStats = _model_tex[o["model"]][3]
+		UiDraw.label(c, Vector2(r.get_center().x, r.position.y + 104), st.display_name.to_upper(), Color("fff3e0"), 8, true, r.size.x - 6)
+		# estado de cada parte: icone + barrinha
+		var k := 0
+		for part in Parts.CONDITION_PARTS:
+			var v: float = float(o["condition"].get(part, 0.5))
+			var p := r.position + Vector2(8 + (k % 2) * 64, 112 + (k / 2) * 20)
+			c.draw_texture_rect(_tex["cond_" + part], Rect2(p, Vector2(16, 16)), false)
+			c.draw_rect(Rect2(p + Vector2(20, 6), Vector2(36, 5)), Color("1a0f2e"))
+			var bc := Color("5ce1a6") if v > 0.6 else (Color("ffd166") if v > 0.3 else Color("ff4d6d"))
+			c.draw_rect(Rect2(p + Vector2(20, 6), Vector2(36 * v, 5)), bc)
+			k += 1
+		c.draw_texture_rect(_tex["stat_moeda"], Rect2(r.position + Vector2(30, r.size.y - 22), Vector2(14, 14)), false)
+		var price := int(o["price"])
+		UiDraw.label(c, Vector2(r.get_center().x + 10, r.end.y - 10), "%d" % price,
+			Color("ffd166") if Game.money >= price else Color("ff4d6d"), 8, true, -1, true)
+
+
+func _draw_pink() -> void:
+	var c := canvas
+	UiDraw.label(c, Vector2(240, 22), "RACHA: O CARRO DE QUEM PERDER VAI PRO OUTRO", Color("ff8fab"), 8, true)
+	for i in PINK_RIVALS.size():
+		var pr: Dictionary = PINK_RIVALS[i]
+		var r := _card_rect(i)
+		var sel := i == sub_cursor
+		if sel and _shake > 0.0:
+			r.position.x += sin(_t * 80.0) * 3.0
+		var won: bool = pr["model"] in Game.pink_won
+		c.draw_rect(r, Color("3a2a5e") if sel else Color("2a1b45"))
+		c.draw_rect(r, Color("ff8fab") if sel else Color("6b5a8e"), false, 2.0 if sel else 1.0)
+		UiDraw.label(c, Vector2(r.get_center().x, r.position.y + 14), pr["name"], Color("fff3e0"), 8, true)
+		_draw_model(pr["model"], r.position + Vector2(r.size.x / 2.0, 76), 1.5, false)
+		var st: CarStats = _model_tex[pr["model"]][3]
+		UiDraw.label(c, Vector2(r.get_center().x, r.position.y + 112), st.display_name.to_upper(), Color("ffd166"), 8, true, r.size.x - 6)
+		UiDraw.paragraph(c, r.position + Vector2(8, 130), st.description, Color("c9b8e8"), r.size.x - 16, 8, 9.0, 3)
+		if won:
+			c.draw_texture_rect(_tex["stat_ok"], Rect2(r.end - Vector2(26, 26), Vector2(20, 20)), false)
+		elif Game.cars.size() < 2:
+			c.draw_texture_rect(_tex["stat_cadeado"], Rect2(r.end - Vector2(26, 26), Vector2(20, 20)), false)
+	# o que voce aposta
+	UiDraw.label(c, Vector2(240, 260), "VOCÊ APOSTA: %s" % Game.PLAYER_BASE.display_name.to_upper(), Color("fff3e0"), 8, true)
