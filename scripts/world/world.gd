@@ -331,6 +331,52 @@ func _build_walls() -> void:
 				s.shape = seg
 				wb.add_child(s)
 			physics.add_child(wb)
+	_add_parked_cars()
+
+
+## Carros parados no estacionamento do mercado (modelos realistas no 3D).
+## Tem colisao de verdade: bater neles e como bater num muro.
+var parked: Array = []  ## [{pos: Vector2, rot: float, id: String}]
+const PARKED_IDS := ["deco_fusca", "deco_chevette", "deco_e30", "deco_escort", "deco_ae86",
+	"deco_s14", "deco_mr2", "deco_rx7fd", "deco_s15"]
+
+
+func _add_parked_cars() -> void:
+	parked.clear()
+	for z in layout["zones"]:
+		if z["name"] != "Estacionamento do Mercado":
+			continue
+		var r: Array = z["rect"]
+		var x0: float = r[0]
+		var x1: float = r[0] + r[2]
+		var row_y: float = r[1] + 120.0
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 1234
+		var k := 0
+		var px := x0 + 140.0
+		while px + 22.0 < x1 - 20.0:
+			if rng.randf() < 0.45:
+				parked.append({"pos": Vector2(px + 11.0, row_y - 14.0), "rot": -PI / 2.0,
+					"id": PARKED_IDS[k % PARKED_IDS.size()]})
+				k += 1
+			px += 22.0
+	for p in parked:
+		var body := StaticBody2D.new()
+		body.position = p["pos"]
+		body.rotation = p["rot"]
+		var cs := CollisionShape2D.new()
+		var rs := RectangleShape2D.new()
+		rs.size = Vector2(27, 11)
+		cs.shape = rs
+		body.add_child(cs)
+		physics.add_child(body)
+		var poly := Polygon2D.new()  # visual simples pro modo 2D classico
+		var pts := PackedVector2Array()
+		for c in [Vector2(-13, -5.5), Vector2(13, -5.5), Vector2(13, 5.5), Vector2(-13, 5.5)]:
+			pts.append(Game.to_view(p["pos"] + (c as Vector2).rotated(p["rot"])))
+		poly.polygon = pts
+		poly.color = Color("4a5a78")
+		entities.add_child(poly)
 
 
 # ------------------------------------------------------------------ camera e UI

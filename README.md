@@ -5,7 +5,14 @@ Achar carros destruídos, consertar, tunar e correr. Começando pelo Brasil.
 
 Feito em **Godot 4.8** (renderizador Compatibility: roda em PC fraco e, mais tarde, no celular).
 
-## Etapa 7: agora em 3D (esta versão)
+## Etapa 7b: carros realistas (esta versão)
+
+- Os 4 carros do jogo viraram modelos 3D realistas (Sketchfab, licença CC-BY, créditos em `assets/car3d/src/CREDITOS_MODELOS.txt`): Brasinha = hatch popular italiano anos 90, Vespa Amarela = hatch japonês 1991, Faísca Azul = cupê japonês 1992, Roxinho GT = cupê de farol escamoteável.
+- Mais 9 carros reais de enfeite: parados na rua de casa (tela inicial), no estacionamento do mercado (com colisão) e na frente dos boxes do autódromo.
+- Aerofólio e placas tirados; a lataria pega a cor da pintura do jogo.
+- `python3 tools/import_real_cars.py` converte os modelos (frente, tamanho, rodas soltas, materiais).
+
+## Etapa 7: agora em 3D
 
 - **Mundo em 3D com filtro de pixel art**: a física continua a mesma, mas a cidade, os carros e as pistas são desenhados em 3D de verdade, com sol de fim de tarde, sombras, neblina e brilho, e depois pixelizados.
 - **Câmeras** (tecla **C** ou botão Select/Back do controle): 3ª pessoa (padrão), de cima, 1ª pessoa (painel e volante) e a clássica 2D. A escolha fica salva.

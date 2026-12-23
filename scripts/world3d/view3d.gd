@@ -360,6 +360,11 @@ func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, uv: 
 
 # ------------------------------------------------------------------ props
 func _build_static_props() -> void:
+	for pc in world.parked:
+		var car := CarModel3D.make(pc["id"], Color.WHITE)
+		car.position = Vector3(pc["pos"].x * S, 0, pc["pos"].y * S)
+		car.rotation.y = -float(pc["rot"])
+		root3d.add_child(car)
 	for p in layout["props"]:
 		var t: String = p["type"]
 		if t in ["palm", "tree", "goal"]:
@@ -392,8 +397,7 @@ func _sync_dynamic() -> void:
 		_animate_car(c, n3, get_process_delta_time())
 		var vis = c.get_meta("visual") if c.has_meta("visual") else null
 		if vis:
-			var pm: StandardMaterial3D = n3.get_meta("paint")
-			pm.albedo_color = vis.body_color
+			CarModel3D.set_paint(n3, vis.body_color)
 	for k in _props.keys():
 		if not is_instance_valid(k):
 			_props[k].queue_free()
@@ -652,4 +656,9 @@ func _update_dash(car: Car) -> void:
 			sp.rotation.z = a
 			_wheel3d.add_child(sp)
 	_dash.visible = cam_mode == 2
+	# 1a pessoa: esconde a carroceria do proprio carro (o interior do modelo
+	# realista fica escuro e tampa a visao); o painel e o volante sao nossos
+	if _cars.has(car):
+		var body: Node3D = _cars[car].get_meta("body")
+		body.visible = cam_mode != 2
 	_wheel3d.rotation.z = -car.steer * 1.6

@@ -91,6 +91,29 @@ func rebuild() -> void:
 	walk.set_meta("home_part", true)
 	root3d.add_child(walk)
 	_add_cars()
+	_add_parked(curb, w0)
+
+
+## Carros dos vizinhos estacionados na rua (modelos realistas de enfeite).
+const DECO := ["deco_ae86", "deco_fusca", "deco_s14", "deco_chevette", "deco_e30",
+	"deco_mr2", "deco_escort", "deco_rx7fd", "deco_s15"]
+
+
+func _add_parked(curb: float, w0: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77 + Game.house
+	var i := 0
+	for side: float in [-1.0, 1.0]:
+		var x: float = side * (w0 / 2.0 + 3.0)
+		for k in 4:
+			var id: String = DECO[(i * 4 + k * 3 + Game.house) % DECO.size()]
+			var car := CarModel3D.make(id, Color.WHITE)
+			car.set_meta("home_part", true)
+			car.position = Vector3(x, 0, curb + 1.25)
+			car.rotation.y = 0.0 if side > 0 else PI
+			root3d.add_child(car)
+			x += side * rng.randf_range(5.0, 8.5)
+		i += 1
 
 
 func _add_house(hi: int, at: Vector3) -> void:

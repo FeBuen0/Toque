@@ -108,6 +108,13 @@ static func building(v: Node, b: Dictionary) -> Node3D:
 				_box(root, Vector3(gx, 2.0, z0 - 0.05), Vector3(5.6, 4.0, 0.12), v.mat("box_door%d" % (i % 6), cols[i % 6], 0.5))
 				_box(root, Vector3(gx, 4.6, z0 - 0.08), Vector3(5.6, 0.8, 0.1), v.mat("box_sign", Color("1d1b22"), 0.5))
 				_box(root, Vector3(gx, 1.6, z0 - 0.12), Vector3(4.6, 3.0, 0.06), v.mat("box_inside", Color("ffe7b0"), 0.5, 0.8))
+				# carros das equipes parados na frente dos boxes (modelos realistas)
+				if i % 2 == 0:
+					var ids := ["deco_s15", "deco_rx7fd", "deco_ae86", "deco_s14", "deco_mr2", "deco_e30", "deco_escort"]
+					var car := CarModel3D.make(ids[(i / 2) % ids.size()], Color.WHITE)
+					car.position = Vector3(gx, 0, z0 - 3.2)
+					car.rotation.y = -PI / 2.0
+					root.add_child(car)
 			# faixa de vidro do andar de cima
 			_box(root, Vector3(cx, h - 1.6, z0 - 0.06), Vector3(x1 - x0 - 1.0, 1.6, 0.1), v.mat("box_glass", Color("6aa8d8"), 0.1, 0.2))
 		"torre":

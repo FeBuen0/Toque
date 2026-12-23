@@ -54,7 +54,27 @@ static func make(art_id: String, color: Color) -> Node3D:
 			var sm := mi.mesh.surface_get_material(i)
 			if sm:
 				mname = sm.resource_name
-			mi.set_surface_override_material(i, mats.get(mname, mats["detail"]))
+			if mname in ["detail", "glass"] or sm == null:
+				# carro voxel (tools/car_mesh.py): cor por vertice
+				mi.set_surface_override_material(i, mats.get(mname, mats["detail"]))
+			elif mname == "paint":
+				var tex: Texture2D = null
+				if sm is BaseMaterial3D:
+					tex = (sm as BaseMaterial3D).albedo_texture
+				if tex:
+					# lataria com textura (modelo realista): textura cinza tingida
+					var pm: StandardMaterial3D = paint.duplicate()
+					pm.albedo_texture = tex
+					pm.vertex_color_use_as_albedo = false
+					mi.set_surface_override_material(i, pm)
+					paint.set_meta("tinted", (paint.get_meta("tinted", []) as Array) + [pm])
+				else:
+					mi.set_surface_override_material(i, paint)
+			elif mname == "tail":
+				mi.set_surface_override_material(i, tail)
+			elif mname == "head":
+				mi.set_surface_override_material(i, mats["head"])
+			# demais materiais: ficam os originais do modelo
 	for ch in n.get_children():
 		if ch.name.begins_with("wheel_"):
 			wheels.append(ch)
@@ -68,6 +88,16 @@ static func make(art_id: String, color: Color) -> Node3D:
 	holder.set_meta("spin", 0.0)
 	holder.set_meta("prev_v", Vector2.ZERO)
 	return holder
+
+
+## Troca a cor da lataria (inclusive das latarias com textura).
+static func set_paint(holder: Node3D, color: Color) -> void:
+	var pm: StandardMaterial3D = holder.get_meta("paint")
+	if pm.albedo_color == color:
+		return
+	pm.albedo_color = color
+	for t: StandardMaterial3D in pm.get_meta("tinted", []):
+		t.albedo_color = color
 
 
 static func add_headlights(holder: Node3D) -> void:
